@@ -12,7 +12,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Clone Judge Server Repository
         run: |
@@ -105,7 +105,7 @@ jobs:
 
       - name: Upload Docker Logs on Failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: docker-container-logs
           path: docker_logs.zip
