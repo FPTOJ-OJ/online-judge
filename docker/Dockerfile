@@ -17,7 +17,7 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-# Cài đặt các thư viện hệ thống cần thiết và Node.js phục vụ event server
+# Cài đặt các thư viện hệ thống cần thiết
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     git \
@@ -28,8 +28,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     gettext \
     build-essential \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y nodejs \
     && rm -rf /var/lib/apt/lists/*
 
 # Cài đặt các thư viện Python
@@ -37,10 +35,6 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir mysqlclient uwsgi pymysql redis
-
-# Cài đặt các thư viện Node.js production cho websocket server
-COPY package*.json ./
-RUN npm ci --only=production
 
 # Sao chép assets đã biên dịch từ Stage 1
 COPY --from=asset-builder /app/sass_processed/ ./sass_processed/

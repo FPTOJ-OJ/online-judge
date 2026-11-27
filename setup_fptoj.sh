@@ -579,7 +579,8 @@ sysctl --system >/dev/null 2>&1 || true
 echo ""
 echo "=== 1. CÀI ĐẶT THƯ VIỆN HỆ THỐNG ==="
 apt-get update
-apt-get install -y git gcc g++ make python3-dev python3-pip python3-venv libxml2-dev libxslt1-dev zlib1g-dev gettext curl supervisor nginx wkhtmltopdf lsof pkg-config default-libmysqlclient-dev
+apt-get install -y git gcc g++ make python3-dev python3-pip python3-venv libxml2-dev libxslt1-dev zlib1g-dev gettext curl supervisor nginx lsof pkg-config default-libmysqlclient-dev
+apt-get install -y wkhtmltopdf || echo "[!] Không tìm thấy gói wkhtmltopdf trong apt repo, bỏ qua (tùy chọn)."
 
 # Kiểm tra và cài đặt Node.js nếu chưa có
 if ! command -v node >/dev/null 2>&1; then
