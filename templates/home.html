@@ -3,26 +3,28 @@
 {% block before_posts %}
 <!-- Bảng mô tả -->
 <div class="home-description sidebox">
-    <h3>{{ _("Welcome to") }} {% if site_config and site_config.site_name %}{{ site_config.site_name }}{% else %}FPT -
-        Online Judge{% endif %}!
+    <h3>Chào mừng đến với {% if site_config and site_config.site_name %}{{ site_config.site_name }}{% else %}FPTOJ: FPT Online Judge{% endif %}!
         <i class="fa fa-globe"></i>
     </h3>
     <div class="sidebox-content">
-        <section class="sticky post" style="margin: 0.5em 1.4em;">
+        <section class="sticky post" style="margin: 0.75em 1.4em 1em;">
             {% if site_config and site_config.welcome_message %}
             {{ site_config.welcome_message|markdown }}
             {% else %}
-            <p>
-                {{ _("This is a place to share knowledge about programming, algorithms, and competitive programming. Explore interesting problems and discuss with the community!") }}
+            <p style="margin-bottom: 0.75em; line-height: 1.6;">
+                Nền tảng luyện tập lập trình, thuật toán và tổ chức các kỳ thi lập trình trực tuyến dành cho học sinh FPT.
+                <span style="opacity: 0.85;">(Vận hành bởi <strong>Hà Trí Kiên</strong> — Khóa 12)</span>
             </p>
-            <p>
-                - <i class="fa fa-star" style="color: #2563eb;"></i> {{ _("Learn algorithms through practical problems.") }} <br>
-                - <i class="fa fa-trophy" style="color: #f59e0b;"></i> {{ _("Participate in programming contests.") }} <br>
-                - <i class="fa fa-book" style="color: #10b981;"></i> {{ _("Share experiences and problem-solving tips.") }} <br>
-            </p>
-            <p>
-                {{ _("Get started by") }} <a href="/problems/">{{ _("browsing the problem list") }}</a> {{ _("or") }} <a href="/contests/">{{ _("joining a contest") }}</a>!
-            </p>
+            <ul style="list-style: none; padding-left: 0; margin: 0 0 1em 0; line-height: 1.85;">
+                <li><i class="fa fa-star fa-fw" style="color: #3b82f6; margin-right: 0.4em;"></i> Rèn luyện thuật toán qua hệ thống bài tập phân theo chuyên đề.</li>
+                <li><i class="fa fa-trophy fa-fw" style="color: #f59e0b; margin-right: 0.4em;"></i> Tham gia các kỳ thi lập trình và theo dõi bảng xếp hạng.</li>
+                <li><i class="fa fa-book fa-fw" style="color: #10b981; margin-right: 0.4em;"></i> Học kiến thức và lời giải chi tiết tại <a href="https://wiki.fptoj.com/" target="_blank" rel="noopener noreferrer"><strong>FPTOJ Wiki</strong></a>.</li>
+            </ul>
+            <div style="display: flex; flex-wrap: wrap; gap: 0.65em; align-items: center;">
+                <a class="button" href="/problems/">Danh sách bài tập</a>
+                <a class="button" href="/contests/">Các kỳ thi</a>
+                <a class="button" href="https://wiki.fptoj.com/" target="_blank" rel="noopener noreferrer">Khám phá Wiki &rarr;</a>
+            </div>
             {% endif %}
         </section>
     </div>

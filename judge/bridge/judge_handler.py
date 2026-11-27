@@ -3,7 +3,6 @@ import json
 import logging
 import threading
 import time
-import gc
 from collections import deque, namedtuple
 from operator import itemgetter
 
@@ -64,6 +63,7 @@ class JudgeHandler(ZlibPacketHandler):
         self.batch_id = None
         self.in_batch = False
         self._stop_ping = threading.Event()
+        self._ping_thread_started = False
         self._ping_average = deque(maxlen=6)  # 1 minute average, just like load
         self._time_delta = deque(maxlen=6)
 
@@ -82,6 +82,9 @@ class JudgeHandler(ZlibPacketHandler):
 
     def on_disconnect(self):
         self._stop_ping.set()
+        if self._no_response_job is not None:
+            self._no_response_job.cancel()
+            self._no_response_job = None
         if self._working:
             logger.error('Judge %s disconnected while handling submission %s', self.name, self._working)
         self.judges.remove(self)
@@ -173,7 +176,9 @@ class JudgeHandler(ZlibPacketHandler):
         self.send({'name': 'handshake-success'})
         logger.info('Judge authenticated: %s (%s)', self.client_address, packet['id'])
         self.judges.register(self)
-        threading.Thread(target=self._ping_thread).start()
+        if not self._ping_thread_started:
+            self._ping_thread_started = True
+            threading.Thread(target=self._ping_thread, daemon=True).start()
         self._connected()
 
     def can_judge(self, problem, executor, judge_id=None):
@@ -279,6 +284,7 @@ class JudgeHandler(ZlibPacketHandler):
                          self._working)
             self.on_submission_wrong_acknowledge(packet, self._working, packet.get('submission-id', None))
             self.close()
+            return
         logger.info('Submission acknowledged: %d', self._working)
         if self._no_response_job:
             self._no_response_job.cancel()
@@ -295,6 +301,7 @@ class JudgeHandler(ZlibPacketHandler):
         self.send({'name': 'ping', 'when': time.time()})
 
     def on_packet(self, data):
+        _ensure_connection()
         try:
             try:
                 data = json.loads(data)
@@ -425,9 +432,10 @@ class JudgeHandler(ZlibPacketHandler):
             'total': float(problem.points),
             'result': submission.result,
         })
-        if hasattr(submission, 'contest'):
-            participation = submission.contest.participation
-            event.post('contest_%d' % participation.contest_id, {'type': 'update'})
+        # contest_object_id is already on the row we loaded: no extra query and
+        # no exception-driven hasattr(submission, 'contest') check.
+        if submission.contest_object_id is not None:
+            event.post('contest_%d' % submission.contest_object_id, {'type': 'update'})
         self._post_update_submission(submission.id, 'grading-end', done=True)
 
     def on_compile_error(self, packet):
@@ -595,13 +603,17 @@ class JudgeHandler(ZlibPacketHandler):
 
     def _free_self(self, packet):
         submission_id = packet['submission-id']
+        if self._no_response_job is not None:
+            self._no_response_job.cancel()
+            self._no_response_job = None
         self.judges.on_judge_free(self, submission_id)
         self.update_counter.pop(submission_id, None)
         if self._submission_cache_id == submission_id:
             self._submission_cache_id = None
             self._submission_cache = {}
+        # Drop ORM query logs/objects for this submission; cycle collection and
+        # malloc_trim run periodically in daemon.py instead of per submission.
         db.reset_queries()
-        gc.collect()
 
     def _ping_thread(self):
         try:

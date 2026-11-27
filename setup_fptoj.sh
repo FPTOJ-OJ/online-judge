@@ -565,6 +565,16 @@ if [ "$wsevent_get_port" != "15100" ] || [ "$wsevent_post_port" != "15101" ] || 
   echo "[!] Một trong các cổng Websocket (15100, 15101, 15102) bị chiếm. Đổi sang: GET=$wsevent_get_port, POST=$wsevent_post_port, HTTP=$wsevent_http_port."
 fi
 
+# Giữ các cổng dịch vụ nội bộ ra khỏi dải ephemeral port. Nếu không, một kết nối
+# Redis/MySQL outbound có thể vô tình chiếm 15100 và làm websocket không bind được.
+SERVICE_PORT_RESERVATIONS="$judge_port,9998,$wsevent_get_port-$wsevent_http_port"
+echo "[i] Đặt trước cổng dịch vụ: $SERVICE_PORT_RESERVATIONS"
+cat > /etc/sysctl.d/99-fptoj-ports.conf << EOF
+# Reserved for FPTOJ services (bridged + websocket daemon)
+net.ipv4.ip_local_reserved_ports = $SERVICE_PORT_RESERVATIONS
+EOF
+sysctl --system >/dev/null 2>&1 || true
+
 # 6. CÀI ĐẶT CÁC THƯ VIỆN HỆ THỐNG
 echo ""
 echo "=== 1. CÀI ĐẶT THƯ VIỆN HỆ THỐNG ==="
@@ -724,6 +734,13 @@ CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.redis.RedisCache',
         'LOCATION': 'redis://127.0.0.1:$redis_port/1',
+        'OPTIONS': {
+            'socket_timeout': 5,
+            'socket_connect_timeout': 5,
+            'retry_on_timeout': True,
+            'health_check_interval': 30,
+            'max_connections': 100,
+        },
     },
 }
 
@@ -781,10 +798,13 @@ EVENT_DAEMON_POST = os.environ.get('EVENT_DAEMON_POST', 'ws://127.0.0.1:$wsevent
 EVENT_DAEMON_GET = os.environ.get('EVENT_DAEMON_GET', 'ws://$first_host/event/')
 EVENT_DAEMON_GET_SSL = os.environ.get('EVENT_DAEMON_GET_SSL', 'wss://$first_host/event/')
 EVENT_DAEMON_POLL = '/channels/'
+# Đặt một chuỗi bí mật chung nếu muốn yêu cầu xác thực từ event producer.
+# EVENT_DAEMON_KEY = os.environ.get('EVENT_DAEMON_KEY')
 
 # Celery Broker
 CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://localhost:$redis_port/0')
-# result_backend is derived from broker_url in dmoj/celery.py
+# Kết quả tác vụ dùng Redis DB riêng để không ảnh hưởng broker.
+CELERY_RESULT_BACKEND = os.environ.get('CELERY_RESULT_BACKEND', 'redis://localhost:$redis_port/2')
 
 ACE_URL = '/static/vendor/ace/'
 JQUERY_JS = '/static/vendor/jquery-3.4.1.min.js'
@@ -877,6 +897,18 @@ env = DJANGO_SETTINGS_MODULE=dmoj.settings
 module = dmoj.wsgi:application
 optimize = 2
 
+# Tự tái chế worker để chặn memory leak tích tụ
+max-requests = 2000
+max-requests-delta = 200
+reload-on-rss = 512
+harakiri = 300
+harakiri-verbose = true
+post-buffering = 8192
+single-interpreter = true
+lazy-apps = true
+vacuum = true
+die-on-term = true
+
 memory-report = true
 cheaper-algo = backlog
 cheaper = 2
@@ -894,26 +926,6 @@ echo "=== 4. BIÊN DỊCH GIAO DIỆN & ASSETS ==="
 git config --global --add safe.directory "$SITE_DIR" || true
 git submodule init
 git submodule update
-
-# Cài đặt thư viện Nodejs phục vụ websocket
-if [ -f "$SITE_DIR/package.json" ]; then
-  npm install
-  
-  # Tạo file cấu hình websocket động
-  echo "[i] Tạo cấu hình websocket động..."
-  cat << EOF > "$SITE_DIR/websocket/config.js"
-module.exports = {
-    get_host: '127.0.0.1',
-    get_port: $wsevent_get_port,
-    post_host: '127.0.0.1',
-    post_port: $wsevent_post_port,
-    http_host: '127.0.0.1',
-    http_port: $wsevent_http_port,
-    long_poll_timeout: 29000,
-};
-EOF
-  chown $REAL_USER:$REAL_USER "$SITE_DIR/websocket/config.js"
-fi
 
 # Biên dịch css/Sass
 ./make_style.sh
@@ -1002,15 +1014,12 @@ mkdir -p "$SITE_DIR/logs"
 chown -R $REAL_USER:$REAL_USER "$SITE_DIR/logs"
 chmod -R 775 "$SITE_DIR/logs"
 
-# Lấy đường dẫn NodeJS động để cấu hình wsevent
-NODE_PATH_BIN=$(command -v node || echo "/usr/bin/node")
-
 # Web site service
 cat << EOF > /etc/supervisor/conf.d/site.conf
 [program:site]
 command=$SITE_DIR/dmojsite/bin/uwsgi --ini uwsgi.ini
 directory=$SITE_DIR
-stopsignal=QUIT
+stopsignal=TERM
 stdout_logfile=$SITE_DIR/logs/site.stdout.log
 stderr_logfile=$SITE_DIR/logs/site.stderr.log
 autorestart=true
@@ -1040,10 +1049,16 @@ EOF
 # WS event daemon
 cat << EOF > /etc/supervisor/conf.d/wsevent.conf
 [program:wsevent]
-command=$NODE_PATH_BIN $SITE_DIR/websocket/daemon.js
-environment=NODE_PATH="$SITE_DIR/node_modules"
+command=$SITE_DIR/dmojsite/bin/python $SITE_DIR/websocket/daemon.py
+environment=WS_BIND_HOST="127.0.0.1",WS_GET_PORT="$wsevent_get_port",WS_POST_PORT="$wsevent_post_port",WS_HTTP_PORT="$wsevent_http_port"
 user=$REAL_USER
 group=$REAL_USER
+stopsignal=TERM
+stopwaitsecs=10
+stopasgroup=true
+killasgroup=true
+startretries=20
+startsecs=2
 stdout_logfile=$SITE_DIR/logs/wsevent.stdout.log
 stderr_logfile=$SITE_DIR/logs/wsevent.stderr.log
 autorestart=true
@@ -1056,10 +1071,14 @@ EOF
 # Celery worker
 cat << EOF > /etc/supervisor/conf.d/celery.conf
 [program:celery]
-command=$SITE_DIR/dmojsite/bin/celery -A dmoj worker -l info --concurrency=$CELERY_CONCURRENCY
+command=$SITE_DIR/dmojsite/bin/celery -A dmoj worker -l info --concurrency=$CELERY_CONCURRENCY --max-tasks-per-child=500 --without-gossip --without-mingle
 directory=$SITE_DIR
 user=$REAL_USER
 group=$REAL_USER
+stopsignal=TERM
+stopwaitsecs=30
+stopasgroup=true
+killasgroup=true
 stdout_logfile=$SITE_DIR/logs/celery.stdout.log
 stderr_logfile=$SITE_DIR/logs/celery.stderr.log
 autorestart=true
@@ -1183,16 +1202,32 @@ server {
     }
 
     location @uwsgi {
-        uwsgi_read_timeout 600;
         uwsgi_pass unix:///tmp/dmoj-site.sock;
         include uwsgi_params;
         uwsgi_param SERVER_SOFTWARE nginx/\$nginx_version;
+        uwsgi_connect_timeout 10s;
+        uwsgi_send_timeout 600s;
+        uwsgi_read_timeout 600s;
+        uwsgi_buffer_size 32k;
+        uwsgi_buffers 16 16k;
+        uwsgi_busy_buffers_size 32k;
     }
 
     location /static {
         gzip_static on;
         expires max;
+        access_log off;
         root $SITE_DIR;
+        open_file_cache max=10000 inactive=60s;
+        open_file_cache_valid 120s;
+        open_file_cache_min_uses 2;
+    }
+
+    location /media/avatars/ {
+        alias $SITE_DIR/media/avatars/;
+        expires 30d;
+        access_log off;
+        open_file_cache max=2000 inactive=60s;
     }
 
     location /pdfcache {
@@ -1212,9 +1247,10 @@ server {
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_buffering off;
+        proxy_socket_keepalive on;
         proxy_read_timeout 86400s;
         proxy_send_timeout 86400s;
-        proxy_connect_timeout 75s;
+        proxy_connect_timeout 10s;
 
         proxy_set_header Host \$http_host;
         proxy_set_header X-Real-IP \$remote_addr;
@@ -1224,8 +1260,13 @@ server {
     }
 
     location /channels/ {
-        proxy_read_timeout          120s;
         proxy_pass http://127.0.0.1:$wsevent_http_port;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_read_timeout 45s;
+        proxy_send_timeout 45s;
+        proxy_connect_timeout 5s;
+        proxy_buffering off;
 
         proxy_set_header Host \$http_host;
         proxy_set_header X-Real-IP \$remote_addr;

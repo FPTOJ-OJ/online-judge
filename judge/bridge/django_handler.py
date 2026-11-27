@@ -1,13 +1,11 @@
 import json
 import logging
-import struct
 
 from django import db
 
-from judge.bridge.base_handler import Disconnect, ZlibPacketHandler
+from judge.bridge.base_handler import ZlibPacketHandler
 
 logger = logging.getLogger('judge.bridge')
-size_pack = struct.Struct('!I')
 
 
 class DjangoHandler(ZlibPacketHandler):
@@ -22,18 +20,24 @@ class DjangoHandler(ZlibPacketHandler):
         }
         self.judges = judges
 
+    def on_connect(self):
+        # The site reuses this connection per worker thread; keep it alive
+        # between submissions but still reap abandoned connections.
+        self.timeout = 60
+
     def send(self, data):
         super().send(json.dumps(data, separators=(',', ':')))
 
     def on_packet(self, packet):
-        packet = json.loads(packet)
         try:
+            packet = json.loads(packet)
             result = self.handlers.get(packet.get('name', None), self.on_malformed)(packet)
         except Exception:
             logger.exception('Error in packet handling (Django-facing)')
             result = {'name': 'bad-request'}
+        # One response per request: the caller always reads it, which keeps
+        # the connection in sync for the next submission.
         self.send(result)
-        raise Disconnect()
 
     def on_submission(self, data):
         id = data['submission-id']

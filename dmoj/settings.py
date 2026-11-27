@@ -536,6 +536,9 @@ BRIDGED_JUDGE_ADDRESS = [('localhost', 9999)]
 BRIDGED_JUDGE_PROXIES = None
 BRIDGED_DJANGO_ADDRESS = [('localhost', 9998)]
 BRIDGED_DJANGO_CONNECT = None
+# Timeouts for the site -> bridged control connection (seconds).
+BRIDGED_CONNECT_TIMEOUT = 5
+BRIDGED_REQUEST_TIMEOUT = 30
 
 # Event Server configuration
 EVENT_DAEMON_USE = False
@@ -609,7 +612,50 @@ SOCIAL_AUTH_SLUGIFY_FUNCTION = 'judge.social_auth.slugify_username'
 
 MOSS_API_KEY = None
 
+# Celery
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html
+# All keys below are the modern (lowercase) Celery options, read from the
+# CELERY_* Django settings by dmoj/celery.py.
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_ACCEPT_CONTENT = ['json']
+# Acknowledge a task only once it finished: a short Redis/broker outage no
+# longer silently loses queued work (it is redelivered instead).
+CELERY_TASK_ACKS_LATE = True
+CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
+# Database-heavy tasks do not benefit from prefetching; one task per process
+# keeps memory bounded and makes progress reporting responsive.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# Task results are only used for live progress bars and task status pages.
+CELERY_RESULT_EXPIRES = 60 * 60
+CELERY_TASK_TRACK_STARTED = False
+CELERY_TASK_SEND_SENT_EVENT = False
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    # Long rejudges can legitimately run for hours; keep the message invisible
+    # for longer than that so Redis does not redeliver a task while it is still
+    # being executed.
+    'visibility_timeout': 6 * 60 * 60,
+    'socket_timeout': 30,
+    'socket_connect_timeout': 10,
+    'socket_keepalive': True,
+    'retry_on_timeout': True,
+    'health_check_interval': 30,
+}
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
+    'socket_timeout': 30,
+    'socket_connect_timeout': 10,
+    'socket_keepalive': True,
+    'retry_on_timeout': True,
+    'health_check_interval': 30,
+}
+
+# Realtime event daemon (websocket) client tuning.
+EVENT_DAEMON_POST_TIMEOUT = 5
+EVENT_DAEMON_POST_RETRIES = 2
 
 WEBAUTHN_RP_ID = None
 

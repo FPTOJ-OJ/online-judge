@@ -1,8 +1,10 @@
 {
+  "name": "dmoj",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "ckeditor5": "^48.3.0",
-    "qu": "^0.1.0",
-    "simplesets": "^1.2.0",
-    "ws": "^8.18.1"
+    "ckeditor5": "^48.3.0"
   }
 }

@@ -183,8 +183,19 @@ class MiscConfigMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
+    @staticmethod
+    def _config_domain(request):
+        # MiscConfig supports per-domain keys ("fptoj.com:home_page_top").
+        # Resolve the domain from the actual Host header so those keys work
+        # even when SITE_ID is pinned to a single Site row, and treat
+        # www.example.com as example.com for lookups.
+        host = request.get_host().split(':', 1)[0].lower()
+        if host.startswith('www.'):
+            host = host[4:]
+        return host or get_current_site(request).domain
+
     def __call__(self, request):
-        domain = get_current_site(request).domain
+        domain = self._config_domain(request)
         request.misc_config = MiscConfigDict(language=request.LANGUAGE_CODE, domain=domain)
         return self.get_response(request)
 

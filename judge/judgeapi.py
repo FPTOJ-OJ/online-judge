@@ -2,16 +2,76 @@ import json
 import logging
 import socket
 import struct
+import threading
 import zlib
 
 from django.conf import settings
 from django.utils import timezone
 
 from judge import event_poster as event
+from judge.bridge.base_handler import MAX_ALLOWED_PACKET_SIZE
 from judge.judge_priority import BATCH_REJUDGE_PRIORITY, CONTEST_SUBMISSION_PRIORITY, DEFAULT_PRIORITY, REJUDGE_PRIORITY
 
 logger = logging.getLogger('judge.judgeapi')
 size_pack = struct.Struct('!I')
+COMPRESSION_LEVEL = 1
+
+# The site keeps one warm connection per worker thread to the bridged daemon.
+# This avoids a TCP handshake and a listener thread per submission.
+_local = threading.local()
+
+
+def _close_connection():
+    sock = getattr(_local, 'sock', None)
+    _local.sock = None
+    if sock is not None:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _connect():
+    timeout = getattr(settings, 'BRIDGED_CONNECT_TIMEOUT', 5)
+    sock = socket.create_connection(
+        settings.BRIDGED_DJANGO_CONNECT or settings.BRIDGED_DJANGO_ADDRESS[0],
+        timeout=timeout,
+    )
+    sock.settimeout(getattr(settings, 'BRIDGED_REQUEST_TIMEOUT', 30))
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    except OSError:
+        pass
+    _local.sock = sock
+    return sock
+
+
+def _get_connection():
+    sock = getattr(_local, 'sock', None)
+    if sock is None:
+        sock = _connect()
+    return sock
+
+
+def _read_exact(sock, size):
+    chunks = []
+    remaining = size
+    while remaining:
+        chunk = sock.recv(remaining)
+        if not chunk:
+            raise ConnectionError('bridged closed the connection')
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b''.join(chunks)
+
+
+def _read_packet(sock):
+    (length,) = size_pack.unpack(_read_exact(sock, size_pack.size))
+    if length > MAX_ALLOWED_PACKET_SIZE:
+        raise ValueError('bridged response is too large: %d bytes' % length)
+    payload = _read_exact(sock, length)
+    return json.loads(zlib.decompress(payload).decode('utf-8'))
 
 
 def _post_update_submission(submission, done=False):
@@ -24,30 +84,31 @@ def _post_update_submission(submission, done=False):
 
 
 def judge_request(packet, reply=True):
-    sock = socket.create_connection(settings.BRIDGED_DJANGO_CONNECT or
-                                    settings.BRIDGED_DJANGO_ADDRESS[0])
+    """Send a request to the bridged daemon and return its response.
 
-    output = json.dumps(packet, separators=(',', ':'))
-    output = zlib.compress(output.encode('utf-8'))
-    writer = sock.makefile('wb')
-    writer.write(size_pack.pack(len(output)))
-    writer.write(output)
-    writer.close()
+    Connections are reused per thread.  A failed/expired connection is closed
+    and the request is retried once on a fresh connection; every bridged
+    handler is idempotent (dispatch checks submission state), so retrying is
+    safe.  ``reply`` is kept for backwards compatibility; the response is
+    always consumed so the stream stays in sync.
+    """
+    output = json.dumps(packet, separators=(',', ':')).encode('utf-8')
+    output = zlib.compress(output, COMPRESSION_LEVEL)
+    frame = size_pack.pack(len(output)) + output
 
-    if reply:
-        reader = sock.makefile('rb', -1)
-        input = reader.read(size_pack.size)
-        if not input:
-            raise ValueError('Judge did not respond')
-        length = size_pack.unpack(input)[0]
-        input = reader.read(length)
-        if not input:
-            raise ValueError('Judge did not respond')
-        reader.close()
-        sock.close()
-
-        result = json.loads(zlib.decompress(input).decode('utf-8'))
-        return result
+    last_error = None
+    for attempt in range(2):
+        try:
+            sock = _get_connection()
+            sock.sendall(frame)
+            response = _read_packet(sock)
+            return response if reply else None
+        except (OSError, ValueError, zlib.error) as exc:
+            last_error = exc
+            _close_connection()
+            if attempt == 0:
+                logger.warning('Retrying bridged request after error: %s', exc)
+    raise last_error
 
 
 def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=None):
@@ -101,7 +162,7 @@ def judge_submission(submission, rejudge=False, batch_rejudge=False, judge_id=No
 
 
 def disconnect_judge(judge, force=False):
-    judge_request({'name': 'disconnect-judge', 'judge-id': judge.name, 'force': force}, reply=False)
+    judge_request({'name': 'disconnect-judge', 'judge-id': judge.name, 'force': force})
 
 
 def update_disable_judge(judge):

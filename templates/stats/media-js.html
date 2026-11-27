@@ -9,11 +9,13 @@
                 maintainAspectRatio: false,
                 responsive: false,
                 animation: false,
-                legend: {
-                    position: 'right',
-                    labels: {
-                        fontColor: 'black',
-                        boxWidth: 20,
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: {
+                            color: 'black',
+                            boxWidth: 20,
+                        },
                     },
                 },
             },
@@ -24,26 +26,27 @@
         var ctx = $chart.find('canvas')[0].getContext('2d');
         ctx.canvas.height = 20 * data.labels.length + 100;
         var chart = new Chart(ctx, {
-            type: 'horizontalBar',
+            type: 'bar',
             data: data,
             options: {
+                indexAxis: 'y',
                 maintainAspectRatio: false,
-                legend: {
-                    display: false,
-                },
-                tooltips: {
-                    callbacks: {
-                        label: function(tooltipItem, data) {
-                            return (Math.round(tooltipItem.value * 100) / 100) + '%';
+                plugins: {
+                    legend: {
+                        display: false,
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(tooltipItem) {
+                                return (Math.round(tooltipItem.parsed.x * 100) / 100) + '%';
+                            },
                         },
                     },
                 },
                 scales: {
-                    xAxes: [{
-                        ticks: {
-                            min: 0,
-                        },
-                    }],
+                    x: {
+                        min: 0,
+                    },
                 },
             },
         });
@@ -53,24 +56,25 @@
         var ctx = $chart.find('canvas')[0].getContext('2d');
         ctx.canvas.height = 20 * data.labels.length + 100;
         var chart = new Chart(ctx, {
-            type: 'horizontalBar',
+            type: 'bar',
             data: data,
             options: {
+                indexAxis: 'y',
                 maintainAspectRatio: false,
-                tooltips: {
-                    mode: 'index',
-                    intersect: false,
+                plugins: {
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                    },
                 },
                 scales: {
-                    xAxes: [{
+                    x: {
                         stacked: true,
-                        ticks: {
-                            min: 0,
-                        },
-                    }],
-                    yAxes: [{
+                        min: 0,
+                    },
+                    y: {
                         stacked: true,
-                    }],
+                    },
                 },
             },
         });

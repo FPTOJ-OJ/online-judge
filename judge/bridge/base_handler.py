@@ -1,6 +1,7 @@
 import logging
 import socket
 import struct
+import threading
 import zlib
 from itertools import chain
 
@@ -14,6 +15,11 @@ size_pack = struct.Struct('!I')
 assert size_pack.size == 4
 
 MAX_ALLOWED_PACKET_SIZE = 8 * 1024 * 1024
+
+# Payloads are small JSON documents, so compression is only useful to save
+# bandwidth; level 1 is several times faster than the default level 6 and
+# produces almost the same ratio for this kind of data.
+COMPRESSION_LEVEL = 1
 
 
 def proxy_list(human_readable):
@@ -59,7 +65,15 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
         self.server_address = server.server_address
         self._initial_tag = None
         self._got_packet = False
-        self.request.settimeout(10) 
+        self._send_lock = threading.Lock()
+        # Small JSON packets benefit from Nagle being disabled, and keepalive
+        # lets the kernel reap peers that vanished without a TCP close.
+        try:
+            self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.request.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        except OSError:
+            pass
+        self.request.settimeout(10)
 
     @property
     def timeout(self):
@@ -85,6 +99,10 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
 
         while remainder:
             data = self.request.recv(remainder)
+            if not data:
+                # Peer closed the connection mid-frame.  Without this check,
+                # recv() returning b'' makes this loop spin forever.
+                raise Disconnect()
             remainder -= len(data)
             buffer.append(data)
         self._on_packet(b''.join(buffer))
@@ -114,8 +132,14 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
                     raise Disconnect()
                 buffer += recv
             return size_pack.unpack(buffer)[0]
-        except (ConnectionResetError, socket.timeout) as e:
-            print(f"[WARN] Connection lost from {self.client_address}: {e}")
+        except socket.timeout:
+            # Let handle() report the timeout (on_timeout) instead of treating
+            # it like a clean disconnect.
+            raise
+        except ConnectionResetError:
+            raise Disconnect()
+        except OSError as e:
+            logger.debug('Connection lost from %s: %s', self.client_address, e)
             raise Disconnect()
 
     def read_proxy_header(self, buffer=b''):
@@ -199,8 +223,21 @@ class ZlibPacketHandler(metaclass=RequestHandlerMeta):
             self.on_cleanup()
 
     def send(self, data):
-        compressed = zlib.compress(data.encode('utf-8'))
-        self.request.sendall(size_pack.pack(len(compressed)) + compressed)
+        compressed = zlib.compress(data.encode('utf-8'), COMPRESSION_LEVEL)
+        frame = size_pack.pack(len(compressed)) + compressed
+        # Multiple threads can write to the same judge connection (the reader
+        # thread, the ping thread and the dispatcher thread).  Serialise whole
+        # frames so they can never be interleaved on the wire.
+        try:
+            with self._send_lock:
+                self.request.sendall(frame)
+        except OSError as exc:
+            # The peer is gone; let the handler loop close the connection
+            # instead of surfacing a raw socket exception.
+            raise Disconnect() from exc
 
     def close(self):
-        self.request.shutdown(socket.SHUT_RDWR)
+        try:
+            self.request.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass

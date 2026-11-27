@@ -31,6 +31,13 @@ CACHES = {
     'default': {
         'BACKEND': 'django.core.cache.backends.redis.RedisCache',
         'LOCATION': os.environ.get('REDIS_CACHE_URL', 'redis://redis:6379/1'),
+        'OPTIONS': {
+            'socket_timeout': 5,
+            'socket_connect_timeout': 5,
+            'retry_on_timeout': True,
+            'health_check_interval': 30,
+            'max_connections': 100,
+        },
     },
 }
 
@@ -76,14 +83,16 @@ DMOJ_PROBLEM_DATA_ROOT = "/data/problems"
 
 # Event Server
 EVENT_DAEMON_USE = True
-EVENT_DAEMON_POST = os.environ.get('EVENT_DAEMON_POST', 'ws://127.0.0.1:15102/')
+EVENT_DAEMON_POST = os.environ.get('EVENT_DAEMON_POST', 'ws://wsevent:15101/')
 EVENT_DAEMON_GET = os.environ.get('EVENT_DAEMON_GET', 'ws://localhost/event/')
 EVENT_DAEMON_GET_SSL = os.environ.get('EVENT_DAEMON_GET_SSL', 'wss://localhost/event/')
 EVENT_DAEMON_POLL = '/channels/'
+EVENT_DAEMON_KEY = os.environ.get('EVENT_DAEMON_KEY') or None
 
 # Celery Broker
-CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://localhost:6379/0')
-# result_backend is derived from broker_url in dmoj/celery.py
+CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://redis:6379/0')
+# Results live in a separate Redis database from the broker.
+CELERY_RESULT_BACKEND = os.environ.get('CELERY_RESULT_BACKEND', 'redis://redis:6379/2')
 
 ACE_URL = '/static/vendor/ace/'
 JQUERY_JS = '/static/vendor/jquery-3.4.1.min.js'

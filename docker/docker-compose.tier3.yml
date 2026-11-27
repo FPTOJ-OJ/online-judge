@@ -41,6 +41,8 @@ services:
       - MYSQL_PASSWORD=${MYSQL_PASSWORD}
       - MYSQL_HOST=db
       - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - EVENT_DAEMON_KEY=${EVENT_DAEMON_KEY:-}
       - EVENT_DAEMON_POST=ws://wsevent:15101/
       - UWSGI_WORKERS=${UWSGI_WORKERS:-8}
     volumes:
@@ -69,6 +71,8 @@ services:
       - MYSQL_PASSWORD=${MYSQL_PASSWORD}
       - MYSQL_HOST=db
       - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - EVENT_DAEMON_KEY=${EVENT_DAEMON_KEY:-}
     volumes:
       - ./local_settings.py:/app/dmoj/local_settings.py:ro
     depends_on:
@@ -84,6 +88,8 @@ services:
     restart: always
     environment:
       - DMOJ_SERVICE_TYPE=wsevent
+      - WS_BIND_HOST=0.0.0.0
+      - EVENT_DAEMON_KEY=${EVENT_DAEMON_KEY:-}
     depends_on:
       - web
 
@@ -103,6 +109,8 @@ services:
       - MYSQL_PASSWORD=${MYSQL_PASSWORD}
       - MYSQL_HOST=db
       - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - EVENT_DAEMON_KEY=${EVENT_DAEMON_KEY:-}
     ports:
       - "127.0.0.1:10000:10000"
     volumes:

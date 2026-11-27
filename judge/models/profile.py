@@ -7,19 +7,22 @@ from operator import mul
 
 import pyotp
 import webauthn
+from cryptography.fernet import Fernet, MultiFernet
+from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.exceptions import FieldError, ValidationError
+from django.core.validators import MaxLengthValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Max, Q, UniqueConstraint
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.encoding import force_bytes
+from django.utils.encoding import force_bytes, force_str
 from django.utils.functional import cached_property
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
-from fernet_fields import EncryptedCharField
 from pyotp.utils import strings_equal
 from sortedm2m.fields import SortedManyToManyField
 
@@ -31,11 +34,53 @@ from judge.utils.two_factor import webauthn_decode
 __all__ = ['Class', 'Organization', 'Profile', 'OrganizationRequest', 'WebAuthnCredential']
 
 
-class EncryptedNullCharField(EncryptedCharField):
+def _derive_fernet_key(input_key):
+    hkdf = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=b'django-fernet-fields-hkdf-salt',
+        info=b'django-fernet-fields',
+        backend=default_backend(),
+    )
+    return base64.urlsafe_b64encode(hkdf.derive(force_bytes(input_key)))
+
+
+class EncryptedNullCharField(models.CharField):
+    """Encrypted CharField using cryptography.fernet (drop-in replacement for django-fernet-fields)."""
+    _internal_type = 'BinaryField'
+
+    @cached_property
+    def fernet(self):
+        keys = getattr(settings, 'FERNET_KEYS', None) or [settings.SECRET_KEY]
+        if getattr(settings, 'FERNET_USE_HKDF', True):
+            fernet_keys = [_derive_fernet_key(k) for k in keys]
+        else:
+            fernet_keys = keys
+        if len(fernet_keys) == 1:
+            return Fernet(fernet_keys[0])
+        return MultiFernet([Fernet(k) for k in fernet_keys])
+
+    def get_internal_type(self):
+        return self._internal_type
+
     def get_prep_value(self, value):
         if not value:
             return None
-        return super(EncryptedNullCharField, self).get_prep_value(value)
+        return super().get_prep_value(value)
+
+    def get_db_prep_save(self, value, connection):
+        value = super().get_db_prep_save(value, connection)
+        if value is not None:
+            return connection.Database.Binary(self.fernet.encrypt(force_bytes(value)))
+        return None
+
+    def from_db_value(self, value, expression, connection):
+        if value is not None:
+            return self.to_python(force_str(self.fernet.decrypt(bytes(value))))
+        return None
+
+    def get_prep_lookup(self, lookup_type, value):
+        raise FieldError(f"{self.__class__.__name__} '{self.name}' does not support lookups")
 
 
 class Organization(models.Model):

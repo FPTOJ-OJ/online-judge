@@ -35,13 +35,13 @@ elif [ "$SERVICE_TYPE" = "celery" ]; then
     # Khởi chạy Celery Worker
     CONCURRENCY="${CELERY_CONCURRENCY:-2}"
     echo "[i] Khởi chạy Celery Worker (concurrency: $CONCURRENCY)..."
-    exec celery -A dmoj worker -l info --concurrency="$CONCURRENCY"
+    exec celery -A dmoj worker -l info --concurrency="$CONCURRENCY" \
+        --max-tasks-per-child=500 --without-gossip --without-mingle
 
 elif [ "$SERVICE_TYPE" = "wsevent" ]; then
     # Khởi chạy Event Server
     echo "[i] Khởi chạy Websocket Event Server..."
-    export NODE_PATH="/app/node_modules"
-    exec node websocket/daemon.js
+    exec python websocket/daemon.py
 
 elif [ "$SERVICE_TYPE" = "bridged" ]; then
     # Khởi chạy Bridged Server (Máy chủ phân phối kết nối cho máy chấm)
