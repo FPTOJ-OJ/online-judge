@@ -13,7 +13,7 @@ from django.urls import Resolver404, resolve, reverse
 from django.utils.encoding import force_bytes
 from requests.exceptions import HTTPError
 
-from judge.models import MiscConfig
+from judge.models import Language, MiscConfig, Profile
 
 try:
     import uwsgi
@@ -42,7 +42,11 @@ class DMOJLoginMiddleware(object):
 
     def __call__(self, request):
         if request.user.is_authenticated:
-            profile = request.profile = request.user.profile
+            try:
+                profile = request.user.profile
+            except Profile.DoesNotExist:
+                profile = Profile.objects.create(user=request.user, language=Language.get_default_language())
+            request.profile = profile
             if uwsgi:
                 uwsgi.set_logvar('username', request.user.username)
                 uwsgi.set_logvar('language', request.LANGUAGE_CODE)

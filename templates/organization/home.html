@@ -1,5 +1,9 @@
 {% extends "common-content.html" %}
 
+{% block jsonld %}
+    {{ seo_organization_jsonld(request, organization, organization.about|striptags|truncatewords(30)) }}
+{% endblock %}
+
 {% block content_media %}
     <style>
         .class-list td {

@@ -1,4 +1,16 @@
 {% extends "common-content.html" %}
+
+{% block og_type %}article{% endblock %}
+
+{% block extra_meta %}
+    {% if problem.date %}
+    <meta property="article:published_time" content="{{ problem.date.isoformat() }}">
+    {% endif %}
+{% endblock %}
+
+{% block jsonld %}
+    {{ seo_problem_jsonld(request, problem, title, meta_description if meta_description is defined else description, language, false, og_image if og_image is defined else none) }}
+{% endblock %}
 {% block content_media %}
     {% include "comments/media-css.html" %}
     <style>

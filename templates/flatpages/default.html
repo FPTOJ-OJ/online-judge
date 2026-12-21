@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ flatpage.title }} - {{ SITE_LONG_NAME }}{% endblock %}
-{% block og_title %}
-    <meta property="og:title" content="{{ flatpage.title }} - {{ SITE_LONG_NAME }}">
+{% block jsonld %}
+    {{ seo_flatpage_jsonld(request, flatpage) }}
 {% endblock %}
+{% block title %}{{ flatpage.title }} - {{ SITE_LONG_NAME }}{% endblock %}
 
 {% block content_title %}{{ flatpage.title }}{% endblock %}
 

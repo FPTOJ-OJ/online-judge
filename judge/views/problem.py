@@ -32,7 +32,7 @@ from judge.models import ContestSubmission, Judge, Language, Problem, ProblemGro
     ProblemTranslation, ProblemType, RuntimeVersion, Solution, Submission, SubmissionSource
 from judge.utils.diggpaginator import DiggPaginator
 from judge.utils.opengraph import generate_opengraph
-from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_pdf
+from judge.utils.pdfoid import PDF_RENDERING_ENABLED, is_valid_pdf, render_pdf, write_pdf_atomic
 from judge.utils.problems import contest_attempted_ids, contest_completed_ids, hot_problems, user_attempted_ids, \
     user_completed_ids
 from judge.utils.strings import safe_float_or_none, safe_int_or_none
@@ -127,6 +127,9 @@ class ProblemSolution(SolvedProblemMixin, ProblemMixin, TitleMixin, CommentedDet
             raise Http404()
         context['solution'] = solution
         context['has_solved_problem'] = self.object.id in self.get_completed_problems()
+        metadata = generate_opengraph('generated-meta-editorial:%d' % self.object.id, solution.content, 'solution')
+        context['meta_description'] = metadata[0]
+        context['og_image'] = metadata[1]
         context['enable_comments'] = settings.DMOJ_ENABLE_COMMENTS
         return context
 
@@ -334,9 +337,8 @@ class ProblemPdfView(ProblemMixin, SingleObjectMixin, View):
 
         if settings.DMOJ_PDF_PROBLEM_CACHE:
             pdf_filename = os.path.join(settings.DMOJ_PDF_PROBLEM_CACHE, pdf_basename)
-            if not os.path.exists(pdf_filename):
-                with open(pdf_filename, 'wb') as f:
-                    f.write(render_problem_pdf())
+            if not is_valid_pdf(pdf_filename):
+                write_pdf_atomic(pdf_filename, render_problem_pdf())
 
             if settings.DMOJ_PDF_PROBLEM_INTERNAL:
                 url_path = f'{settings.DMOJ_PDF_PROBLEM_INTERNAL}/{pdf_basename}'
@@ -364,10 +366,10 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
 
     def get_paginator(self, queryset, per_page, orphans=0,
                       allow_empty_first_page=True, **kwargs):
-        paginator = DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans,
-                                  count=queryset.values('pk').count() if not self.in_contest else None,
-                                  allow_empty_first_page=allow_empty_first_page, **kwargs)
-        if not self.in_contest:
+        if self.in_contest:
+            count = len(queryset)
+        else:
+            count = queryset.values('pk').count()
             queryset = queryset.add_i18n_name(self.request.LANGUAGE_CODE)
             sort_key = self.order.lstrip('-')
             if sort_key in self.sql_sort:
@@ -379,6 +381,7 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
             elif sort_key == 'editorial':
                 queryset = queryset.order_by(self.order.replace('editorial', 'has_public_editorial'), 'id')
             elif sort_key == 'solved':
+                queryset = queryset.order_by('code', 'id')
                 if self.request.user.is_authenticated:
                     profile = self.request.profile
                     solved = user_completed_ids(profile)
@@ -394,12 +397,13 @@ class ProblemList(QueryStringSortMixin, TitleMixin, SolvedProblemMixin, ListView
                     queryset = list(queryset)
                     queryset.sort(key=_solved_sort_order, reverse=self.order.startswith('-'))
             elif sort_key == 'type':
+                queryset = queryset.order_by('code', 'id')
                 if self.show_types:
                     queryset = list(queryset)
                     queryset.sort(key=lambda problem: problem.types_list[0] if problem.types_list else '',
                                   reverse=self.order.startswith('-'))
-            paginator.object_list = queryset
-        return paginator
+        return DiggPaginator(queryset, per_page, body=6, padding=2, orphans=orphans,
+                             count=count, allow_empty_first_page=allow_empty_first_page, **kwargs)
 
     @cached_property
     def profile(self):
@@ -755,7 +759,7 @@ class ProblemSubmit(LoginRequiredMixin, ProblemMixin, TitleMixin, SingleObjectFo
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['langs'] = Language.objects.all()
+        context['langs'] = Language.objects.filter(judges__online=True).distinct()
         context['no_judges'] = not context['form'].fields['language'].queryset
         context['submission_limit'] = self.contest_problem and self.contest_problem.max_submissions
         context['submissions_left'] = self.remaining_submission_count

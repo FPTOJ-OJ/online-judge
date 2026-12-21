@@ -93,9 +93,15 @@ def version_matrix(request):
             if ds[i] != rep:
                 matrix[j] = x
 
+    def parse_version(value):
+        try:
+            return version.parse(str(value))
+        except version.InvalidVersion:
+            return version.parse('0')
+
     for data in matrix.values():
         for language, versions in data.items():
-            versions.versions = [version.parse(runtime.version) for runtime in versions]
+            versions.versions = [parse_version(runtime.version) for runtime in versions]
             if versions.versions > latest[language]:
                 latest[language] = versions.versions
 
@@ -103,7 +109,7 @@ def version_matrix(request):
         for language, versions in data.items():
             versions.is_latest = versions.versions == latest[language]
 
-    languages = sorted(languages, key=lambda lang: version.parse(lang.name))
+    languages = sorted(languages, key=lambda lang: (lang.name.lower(), lang.key))
     return render(request, 'status/versions.html', {
         'title': _('Version'),
         'judges': sorted(matrix.keys()),

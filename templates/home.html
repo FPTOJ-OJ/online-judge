@@ -1,5 +1,9 @@
 {% extends "blog/list.html" %}
 
+{% block jsonld %}
+    {{ seo_home_jsonld(request, site_config.meta_description if site_config else none) }}
+{% endblock %}
+
 {% block before_posts %}
 <!-- Bảng mô tả -->
 <div class="home-description sidebox">
@@ -35,23 +39,4 @@
 {{ render_django(misc_config.home_page_top, request=request, user_count=user_count, problem_count=problem_count,
 submission_count=submission_count, language_count=language_count, perms=perms) }}
 {% endif %}
-{% endblock %}
-
-
-{% block meta %}
-{% if misc_config.meta_description %}
-<meta name="description" content="{{ misc_config['meta_description'] }}">
-{% endif %}
-<script type="application/ld+json">
-        {
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            "url": "{{ DMOJ_SCHEME }}://{{ site.domain }}/",
-            "potentialAction": {
-                "@type": "SearchAction",
-                "target": "{{ DMOJ_SCHEME }}://{{ site.domain }}/problems/?search={search_term_string}",
-                "query-input": "required name=search_term_string"
-            }
-        }
-    </script>
 {% endblock %}

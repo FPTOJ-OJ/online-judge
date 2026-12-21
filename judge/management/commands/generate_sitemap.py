@@ -66,4 +66,6 @@ class Command(BaseCommand):
             self.stdout.write('Rendering sitemap index file...')
 
         with open(directory / 'sitemap.xml', 'w', encoding='utf-8') as f:
-            f.write(index_template.render({'sitemaps': [urljoin(prefix, file) for file in maps]}))
+            f.write(index_template.render({
+                'sitemaps': [{'location': urljoin(prefix, file)} for file in maps],
+            }))

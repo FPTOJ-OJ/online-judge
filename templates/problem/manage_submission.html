@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block media %}
+    <link rel="stylesheet" type="text/css" href="{{ static('libs/select2/select2.css') }}">
     <style>
         .panes {
             display: flex;
@@ -48,6 +49,7 @@
 {% endblock %}
 
 {% block js_media %}
+    <script type="text/javascript" src="{{ static('libs/select2/select2.js') }}"></script>
     <script>
         $(function () {
             $('#by-lang-filter').select2({

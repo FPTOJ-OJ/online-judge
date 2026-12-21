@@ -1,7 +1,7 @@
 <section id="message-{{ message.id }}" class="ticket-message">
     <div class="info">
         <a href="{{ url('user_page', message.user.user.username) }}" class="user">
-            <img src="{{ gravatar(message.user, 80) }}" class="user-gravatar">
+            <img src="{{ gravatar(message.user, 80) }}" class="user-gravatar" loading="lazy" decoding="async">
         </a>
     </div>
     <div class="detail">

@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.models import User
 from django.contrib.flatpages.admin import FlatPageAdmin as OldFlatPageAdmin
 from django.contrib.flatpages.forms import FlatpageForm as OldFlatpageForm
+from django.core.cache import cache
 from django.forms import ModelForm
 from django.urls import NoReverseMatch, reverse, reverse_lazy
 from django.utils.html import format_html
@@ -41,6 +42,7 @@ class NavigationBarAdmin(DraggableMPTTAdmin):
         if self.__save_model_calls:
             with LockModel(write=(NavigationBar,)):
                 NavigationBar.objects.rebuild()
+            cache.delete('navigation_bar')
         return result
 
 

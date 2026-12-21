@@ -1,5 +1,6 @@
 import json
 import csv
+import os
 import re
 from calendar import Calendar, SUNDAY
 from collections import defaultdict, namedtuple
@@ -45,7 +46,7 @@ from judge.utils.problems import _get_result_data
 from judge.utils.ranker import ranker
 from judge.utils.stats import get_bar_chart, get_pie_chart
 from judge.utils.views import DiggPaginatorMixin, QueryStringSortMixin, SingleObjectFormView, TitleMixin, \
-    generic_message
+    add_file_response, generic_message
 
 __all__ = ['ContestList', 'ContestDetail', 'ContestRanking', 'ContestJoin', 'ContestLeave', 'ContestCalendar',
            'ContestClone', 'ContestStats', 'ContestMossView', 'ContestMossDelete', 'contest_ranking_ajax',
@@ -87,10 +88,6 @@ class ContestList(QueryStringSortMixin, DiggPaginatorMixin, TitleMixin, ContestL
         queryset = super().get_queryset().prefetch_related(
             'tags',
             'organizations',
-            'authors',
-            'curators',
-            'testers',
-            'spectators',
             'classes',
         )
 
@@ -1008,40 +1005,48 @@ class ContestTagDetail(TitleMixin, ContestTagDetailAjax):
 
 class ContestPDF(ContestMixin, SingleObjectMixin, View):
     def get(self, request, *args, **kwargs):
-        from judge.utils.pdfoid import PDF_RENDERING_ENABLED, render_pdf
+        from django.template.loader import get_template
+        from judge.utils.pdfoid import PDF_RENDERING_ENABLED, is_valid_pdf, render_pdf, write_pdf_atomic
+
         if not PDF_RENDERING_ENABLED:
             raise Http404()
 
         self.object = self.get_object()
-        problems = self.object.contest_problems.select_related('problem').order_by('order')
-        
-        full_html = ""
-        for cp in problems:
-            problem = cp.problem
-            # Basic markdown to HTML for problems that aren't using complex templates
-            # DMOJ usually has a more complex rendering pipeline, but for this bulk 
-            # export we'll use a simplified version or rely on the fact that 
-            # themis problems often use simple markdown/text.
-            
-            # Use the raw template from problem view
-            from django.template.loader import get_template
-            full_html += get_template('problem/raw.html').render({
-                'problem': problem,
-                'problem_name': problem.name,
-                'description': problem.description,
-                'url': request.build_absolute_uri(problem.get_absolute_url()),
-            })
-            # Add page break
-            full_html += '<div style="page-break-after: always;"></div>'
+        pdf_basename = f'contest-{self.object.key}.pdf'
 
-        pdf_basename = f'{self.object.key}.pdf'
-        pdf_content = render_pdf(
-            html=full_html.replace('"//', '"https://').replace("'//", "'https://"),
-            title=self.object.name,
-        )
+        def render_contest_pdf():
+            problems = self.object.contest_problems.select_related('problem').order_by('order')
+            full_html = ''
+            raw_template = get_template('problem/raw.html')
+            for cp in problems:
+                problem = cp.problem
+                full_html += raw_template.render({
+                    'problem': problem,
+                    'problem_name': problem.name,
+                    'description': problem.description,
+                    'url': request.build_absolute_uri(problem.get_absolute_url()),
+                })
+                full_html += '<div style="page-break-after: always;"></div>'
 
-        response = HttpResponse(pdf_content, content_type='application/pdf')
+            return render_pdf(
+                html=full_html.replace('"//', '"https://').replace("'//", "'https://"),
+                title=self.object.name,
+            )
+
+        response = HttpResponse(content_type='application/pdf')
         response['Content-Disposition'] = f'inline; filename={pdf_basename}'
+
+        if settings.DMOJ_PDF_PROBLEM_CACHE:
+            pdf_filename = os.path.join(settings.DMOJ_PDF_PROBLEM_CACHE, pdf_basename)
+            if not is_valid_pdf(pdf_filename):
+                write_pdf_atomic(pdf_filename, render_contest_pdf())
+
+            url_path = f'{settings.DMOJ_PDF_PROBLEM_INTERNAL}/{pdf_basename}' \
+                if settings.DMOJ_PDF_PROBLEM_INTERNAL else None
+            add_file_response(request, response, url_path, pdf_filename)
+        else:
+            response.content = render_contest_pdf()
+
         return response
 
 

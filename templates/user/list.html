@@ -1,5 +1,9 @@
 {% extends "user/base-users.html" %}
 
+{% block jsonld %}
+    {{ seo_user_list_jsonld(request) }}
+{% endblock %}
+
 {% block title_ruler %}{% endblock %}
 
 {% block title_row %}

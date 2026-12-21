@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 
+{% block jsonld %}
+    {{ seo_quiz_home_jsonld(request, none) }}
+{% endblock %}
+
 {% block media %}
+    <script src="{{ static('vendor/sweetalert2.all.min.js') }}"></script>
     <link rel="stylesheet" href="{{ static('libs/highlight/github-dark.min.css') }}">
     <script src="{{ static('libs/highlight/highlight.min.js') }}"></script>
 {% endblock %}

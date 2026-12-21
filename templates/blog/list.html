@@ -1,4 +1,8 @@
 {% extends "base.html" %}
+
+{% block jsonld %}
+    {{ seo_blog_list_jsonld(request) }}
+{% endblock %}
 {% block title_row %}{% endblock %}
 {% block title_ruler %}{% endblock %}
 

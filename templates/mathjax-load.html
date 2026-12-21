@@ -1,15 +1,122 @@
-<script type="text/javascript" src="{{ static('mathjax_config.js') }}"></script>
-<script src="{{ static('vendor/mathjax/tex-chtml.min.js') }}"></script>
 <script type="text/javascript">
-    if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
-        MathJax.typesetPromise().then(function () {
-            if (typeof $ !== 'undefined') {
-                $('.tex-image').hide();
-                $('.tex-text').show();
+(function () {
+    if (window.__mathjaxLoaderInstalled) return;
+    window.__mathjaxLoaderInstalled = true;
+
+    var loading = false;
+    var loaded = false;
+    var pending = [];
+
+    function hasMathIn(root) {
+        if (!root) return false;
+        if (root.querySelector && root.querySelector('.tex-text, .tex-image, .require-mathjax-support, mjx-container')) {
+            return true;
+        }
+
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode: function (textNode) {
+                var value = textNode.nodeValue;
+                if (!value || (value.indexOf('\\(') === -1 && value.indexOf('\\[') === -1)) {
+                    return NodeFilter.FILTER_SKIP;
+                }
+                var parent = textNode.parentNode;
+                while (parent && parent !== root && parent !== document.body) {
+                    var tag = parent.nodeName;
+                    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'PRE' || tag === 'CODE' ||
+                        tag === 'TEXTAREA' || tag === 'NOSCRIPT') {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    parent = parent.parentNode;
+                }
+                return NodeFilter.FILTER_ACCEPT;
             }
-        }).catch(function (err) {
-            console.warn('MathJax typesetting failed:', err);
+        });
+        return !!walker.nextNode();
+    }
+
+    function typesetAll() {
+        if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
+            MathJax.typesetPromise().then(function () {
+                if (typeof $ !== 'undefined') {
+                    $('.tex-image').hide();
+                    $('.tex-text').show();
+                }
+            }).catch(function (err) {
+                console.warn('MathJax typesetting failed:', err);
+            });
+        }
+    }
+
+    function flushPending() {
+        var callbacks = pending;
+        pending = [];
+        callbacks.forEach(function (callback) {
+            try {
+                callback();
+            } catch (err) {
+                console.warn('MathJax callback failed:', err);
+            }
         });
     }
-</script>
 
+    function loadMathJax(callback) {
+        if (callback) pending.push(callback);
+        if (loaded) {
+            flushPending();
+            return;
+        }
+        if (loading) return;
+
+        loading = true;
+        var config = document.createElement('script');
+        config.src = '{{ static("mathjax_config.js") }}';
+        config.onload = function () {
+            var script = document.createElement('script');
+            script.src = '{{ static("vendor/mathjax/tex-chtml.min.js") }}';
+            script.onload = function () {
+                loading = false;
+                loaded = true;
+                flushPending();
+            };
+            script.onerror = function () {
+                loading = false;
+                pending = [];
+                console.warn('Failed to load MathJax');
+            };
+            document.head.appendChild(script);
+        };
+        config.onerror = function () {
+            loading = false;
+            pending = [];
+            console.warn('Failed to load MathJax config');
+        };
+        document.head.appendChild(config);
+    }
+
+    // Load MathJax on demand for content inserted after the initial render
+    // (comments, previews, quiz questions, ...).
+    window.ensureMathJax = function (callback) {
+        if (loaded) {
+            if (callback) {
+                callback();
+            } else {
+                typesetAll();
+            }
+        } else {
+            loadMathJax(callback || typesetAll);
+        }
+    };
+
+    function start() {
+        if (hasMathIn(document.body)) {
+            loadMathJax(typesetAll);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();
+</script>

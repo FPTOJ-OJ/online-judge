@@ -87,6 +87,10 @@ class ProfileForm(ModelForm):
     def __init__(self, *args, **kwargs):
         user = kwargs.pop('user', None)
         super(ProfileForm, self).__init__(*args, **kwargs)
+        if 'language' in self.fields:
+            current_language = Q(pk=self.instance.language_id) if self.instance.language_id else Q(pk=None)
+            self.fields['language'].queryset = Language.objects.filter(
+                Q(judges__online=True) | current_language).distinct()
         if not user.has_perm('judge.edit_all_organization'):
             self.fields['organizations'].queryset = Organization.objects.filter(
                 Q(is_open=True) | Q(id__in=user.profile.organizations.all()),

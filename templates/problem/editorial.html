@@ -1,5 +1,11 @@
 {% extends "common-content.html" %}
 
+{% block og_type %}article{% endblock %}
+
+{% block jsonld %}
+    {{ seo_problem_jsonld(request, problem, title, meta_description if meta_description is defined else none, language if language is defined else none, true, og_image if og_image is defined else none) }}
+{% endblock %}
+
 {% block content_js_media %}
     {% include "comments/media-js.html" %}
 {% endblock %}

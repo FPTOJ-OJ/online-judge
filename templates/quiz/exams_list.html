@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 
+{% block jsonld %}
+    {{ seo_exam_list_jsonld(request, exams) }}
+{% endblock %}
+
 {% block media %}
     <style>
         .modal-overlay {

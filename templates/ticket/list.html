@@ -1,13 +1,16 @@
 {% extends "base.html" %}
-{% block media %}{% endblock %}
+{% block media %}
+    <link rel="stylesheet" type="text/css" href="{{ static('libs/select2/select2.css') }}">
+{% endblock %}
 
 {% block js_media %}
+    <script type="text/javascript" src="{{ static('libs/select2/select2.js') }}"></script>
     <script type="text/javascript">
         window.filter_user_ids = {{filter_status.user_id}};
         window.filter_own_id = {{filter_status.own_id}};
         window.filter_assignee_ids = {{filter_status.assignee_id}};
     </script>
-    <script type="text/javascript" src="{{ static('event.js') }}"></script>
+    <script type="text/javascript" src="{{ static('event.js') }}?v=20261220"></script>
     <script type="text/javascript">
         $(function () {
             $('input#open, input#own').click(function () {

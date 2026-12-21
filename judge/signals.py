@@ -10,7 +10,8 @@ from django.dispatch import receiver
 
 from .caching import finished_submission
 from .models import BlogPost, Comment, Contest, ContestProblem, ContestSubmission, EFFECTIVE_MATH_ENGINES, Judge, \
-    Language, License, MiscConfig, Organization, Problem, Profile, Submission, WebAuthnCredential
+    Language, License, MiscConfig, NavigationBar, Organization, Problem, Profile, SiteConfiguration, Submission, \
+    WebAuthnCredential
 
 
 def get_pdf_path(basename: str) -> Optional[str]:
@@ -49,6 +50,11 @@ def problem_update(sender, instance, **kwargs):
         if cached_pdf_filename is not None:
             unlink_if_exists(cached_pdf_filename)
 
+    for contest_key in instance.contests.values_list('contest__key', flat=True):
+        cached_contest_pdf = get_pdf_path('contest-%s.pdf' % contest_key)
+        if cached_contest_pdf is not None:
+            unlink_if_exists(cached_contest_pdf)
+
 
 @receiver(post_save, sender=Profile)
 def profile_update(sender, instance, **kwargs):
@@ -70,6 +76,7 @@ def webauthn_delete(sender, instance, **kwargs):
 
 
 @receiver(post_save, sender=Contest)
+@receiver(post_delete, sender=Contest)
 def contest_update(sender, instance, **kwargs):
     if hasattr(instance, '_updating_stats_only'):
         return
@@ -77,6 +84,9 @@ def contest_update(sender, instance, **kwargs):
     cache.delete_many(['generated-meta-contest:%d' % instance.id] +
                       [make_template_fragment_key('contest_html', (instance.id, engine))
                        for engine in EFFECTIVE_MATH_ENGINES])
+    cached_pdf_filename = get_pdf_path('contest-%s.pdf' % instance.key)
+    if cached_pdf_filename is not None:
+        unlink_if_exists(cached_pdf_filename)
 
 
 @receiver(post_delete, sender=ContestProblem)
@@ -84,6 +94,14 @@ def contest_problem_delete(sender, instance, **kwargs):
     # `contest_object` is the `Contest` object indirectly associated with the `Submission` object
     # `contest` is the `ContestSubmission` object associated with the `Submission` object
     Submission.objects.filter(contest_object=instance.contest, contest__isnull=True).update(contest_object=None)
+
+
+@receiver(post_save, sender=ContestProblem)
+@receiver(post_delete, sender=ContestProblem)
+def contest_problem_pdf_invalidate(sender, instance, **kwargs):
+    cached_pdf_filename = get_pdf_path('contest-%s.pdf' % instance.contest.key)
+    if cached_pdf_filename is not None:
+        unlink_if_exists(cached_pdf_filename)
 
 
 @receiver(post_save, sender=License)
@@ -148,6 +166,18 @@ def misc_config_update(sender, instance, **kwargs):
 @receiver(post_delete, sender=MiscConfig)
 def misc_config_delete(sender, instance, **kwargs):
     cache.delete('misc_config')
+
+
+@receiver(post_save, sender=SiteConfiguration)
+@receiver(post_delete, sender=SiteConfiguration)
+def site_configuration_update(sender, instance, **kwargs):
+    cache.delete('site_config')
+
+
+@receiver(post_save, sender=NavigationBar)
+@receiver(post_delete, sender=NavigationBar)
+def navigation_bar_update(sender, instance, **kwargs):
+    cache.delete('navigation_bar')
 
 
 @receiver(post_save, sender=ContestSubmission)

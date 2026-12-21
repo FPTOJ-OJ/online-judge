@@ -1,5 +1,6 @@
 import re
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
@@ -87,7 +88,10 @@ class SiteConfiguration(models.Model):
 
     @classmethod
     def get_solo(cls):
-        obj, created = cls.objects.get_or_create(id=1)
+        obj = cache.get('site_config')
+        if obj is None:
+            obj, _ = cls.objects.get_or_create(id=1)
+            cache.set('site_config', obj, 86400)
         return obj
 
 

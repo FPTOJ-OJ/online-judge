@@ -19,6 +19,6 @@ def generate_opengraph(cache_key, data, style):
             for remove in (r'\[', r'\]', r'\(', r'\)'):
                 description = description.replace(remove, '')
         img = tree.xpath('.//img')
-        metadata = truncatewords(description, 60), img[0].get('src') if img else None
+        metadata = (truncatewords(description, 60) if description else ''), img[0].get('src') if img else None
         cache.set(cache_key, metadata, 86400)
     return metadata

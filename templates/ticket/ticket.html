@@ -4,7 +4,7 @@
 {% block js_media %}
     {{ form.media.js }}
     <script src="{{ static('libs/featherlight/featherlight.min.js') }}" type="text/javascript"></script>
-    <script type="text/javascript" src="{{ static('event.js') }}"></script>
+    <script type="text/javascript" src="{{ static('event.js') }}?v=20261220"></script>
     <script type="text/javascript">
         $(function () {
             var $h2 = $('#content').find('> h2:first-child');
@@ -165,7 +165,7 @@
             <section class="ticket-message new-message">
                 <div class="info">
                     <a href="{{ url('user_page', request.user.username) }}" class="user">
-                        <img src="{{ gravatar(request.user, 80) }}" class="user-gravatar">
+                        <img src="{{ gravatar(request.user, 80) }}" class="user-gravatar" loading="lazy" decoding="async">
                     </a>
                 </div>
                 <div class="detail">

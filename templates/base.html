@@ -21,7 +21,9 @@
     {% set meta_desc = misc_config.meta_description %}
     {% endif %}
     {% else %}
-    {% if problem is defined and description %}
+    {% if meta_description is defined and meta_description and meta_description != 'None' %}
+    {% set meta_desc = meta_description | striptags | truncatewords(30) %}
+    {% elif problem is defined and description %}
     {% set raw_text = description | markdown(problem.markdown_style, MATH_ENGINE) | striptags %}
     {% set meta_desc = raw_text | truncatewords(30) %}
     {% elif contest is defined and contest.description %}
@@ -34,35 +36,67 @@
     {% set meta_desc = _("Thư viện đề thi thử tốt nghiệp THPT môn Tin học với đầy đủ định hướng Khoa học máy tính (KHMT) và Tin học ứng dụng (THUD), có chấm điểm tự động tức thì.") %}
     {% elif '/quiz/' in request.path %}
     {% set meta_desc = _("Hệ thống luyện thi trắc nghiệm tin học trực tuyến. Luyện tập theo chuyên đề, kiểm tra kiến thức lập trình và làm đề thi thử tốt nghiệp THPT.") %}
+    {% elif request.path == '/problems/' %}
+    {% set meta_desc = _("Tuyển tập bài tập lập trình, thuật toán trên ") ~ SITE_NAME ~ _(": lọc theo chuyên đề, độ khó và số điểm.") %}
+    {% elif request.path == '/contests/' %}
+    {% set meta_desc = _("Danh sách các kỳ thi lập trình trên ") ~ SITE_NAME ~ _(": đang diễn ra, sắp tới và đã kết thúc.") %}
+    {% elif request.path == '/users/' %}
+    {% set meta_desc = _("Bảng xếp hạng người dùng theo điểm và rating trên ") ~ SITE_NAME ~ "." %}
+    {% elif request.path == '/blog/' %}
+    {% set meta_desc = _("Tin tức, thông báo và hướng dẫn học thuật toán trên ") ~ SITE_NAME ~ "." %}
+    {% elif organization is defined and organization.about %}
+    {% set meta_desc = organization.about | markdown('flatpage', MATH_ENGINE) | striptags | truncatewords(30) %}
+    {% elif user is defined and user.about %}
+    {% set meta_desc = user.about | markdown('self-description', MATH_ENGINE) | striptags | truncatewords(30) %}
+    {% elif flatpage is defined and flatpage.content %}
+    {% set meta_desc = flatpage.content | markdown('flatpage', MATH_ENGINE) | striptags | truncatewords(30) %}
+    {% elif site_config and site_config.meta_description %}
+    {% set meta_desc = site_config.meta_description %}
     {% else %}
     {% set meta_desc = site_config.welcome_message | striptags | truncatewords(30) if (site_config and
     site_config.welcome_message) else _("Online judge ") ~ SITE_NAME ~ " – " ~ _("a place to practice and compete in
     algorithms.") %}
     {% endif %}
     {% endif %}
+    {% if not meta_desc %}
+    {% set meta_desc = (site_config.meta_description if site_config and site_config.meta_description else
+    SITE_NAME ~ " - " ~ _("Nền tảng thực hành lập trình và luyện thi Tin học trực tuyến.")) %}
+    {% endif %}
+    {% set canonical_domain = DMOJ_CANONICAL or site.domain %}
+    {% set canonical_url = DMOJ_SCHEME ~ '://' ~ canonical_domain ~ request.get_full_path() %}
+    {% set social_image = seo_image_url(request, og_image if og_image is defined else none, site_config) %}
+
+    <meta name="robots" content="{% block robots %}{{ seo_robots_meta(request) }}{% endblock %}">
+    {% block meta_description %}
     {% if meta_desc %}
-    <meta name="description" content="{{ meta_desc }}">{% endif %}
+    <meta name="description" content="{{ meta_desc }}">
+    {% endif %}
+    {% endblock %}
+    <link rel="canonical" href="{{ canonical_url }}">
 
     <meta name="author" content="{{ SITE_NAME }}">
 
     <!-- Open Graph / Facebook / Zalo / Discord -->
     <meta property="og:title" content="{{ title }} - {{ SITE_LONG_NAME }}">
     <meta property="og:description" content="{{ meta_desc }}">
-    {% if site_config and site_config.logo %}
-    <meta property="og:image" content="{{ DMOJ_SCHEME }}://{{ site.domain }}{{ site_config.logo.url }}">
-    <meta name="twitter:image" content="{{ DMOJ_SCHEME }}://{{ site.domain }}{{ site_config.logo.url }}">
-    {% else %}
-    <meta property="og:image" content="{{ DMOJ_SCHEME }}://{{ site.domain }}/static/preview.png">
-    <meta name="twitter:image" content="{{ DMOJ_SCHEME }}://{{ site.domain }}/static/preview.png">
-    {% endif %}
+    <meta property="og:url" content="{{ canonical_url }}">
+    <meta property="og:site_name" content="{{ SITE_LONG_NAME }}">
+    <meta property="og:locale" content="vi_VN">
+    <meta property="og:image" content="{{ social_image }}">
+    <meta property="og:image:alt" content="{{ title }} - {{ SITE_LONG_NAME }}">
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+    {% if not (site_config and site_config.logo) and not (og_image is defined and og_image) %}
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
-    <meta property="og:type" content="{% if problem is defined %}article{% else %}website{% endif %}">
+    {% endif %}
+    {% block extra_meta %}{% endblock %}
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ title }} - {{ SITE_LONG_NAME }}">
     <meta name="twitter:description" content="{{ meta_desc }}">
+    <meta name="twitter:image" content="{{ social_image }}">
+    <meta name="twitter:image:alt" content="{{ title }} - {{ SITE_LONG_NAME }}">
 
     <!-- Microsoft & Windows -->
     <meta name="application-name" content="{{ SITE_LONG_NAME }}">
@@ -70,84 +104,10 @@
     <meta name="msapplication-starturl" content="{{ DMOJ_SCHEME }}://{{ site.domain }}">
 
     <!-- Schema.org Structured Data for Rich Results -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "{{ SITE_NAME }}",
-      "alternateName": "FPTOJ - Hệ thống Chấm bài Trực tuyến",
-      "url": "{{ DMOJ_SCHEME }}://{{ site.domain }}",
-      "description": "Nền tảng thực hành lập trình và luyện thi môn Tin học trực tuyến.",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": "{{ DMOJ_SCHEME }}://{{ site.domain }}/problems/?search={search_term_string}",
-        "query-input": "required name=search_term_string"
-      }
-    }
-    </script>
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      "url": "{{ DMOJ_SCHEME }}://{{ site.domain }}",
-      "name": "{{ SITE_NAME }}",
-      "logo": "{{ DMOJ_SCHEME }}://{{ site.domain }}{{ PWA_APP_ICON | default(STATIC_URL ~ 'icons/logo.png') }}"
-    }
-    </script>
-    {% if problem is defined %}
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": ["TechArticle", "LearningResource"],
-      "headline": "{{ title }} - {{ SITE_NAME }}",
-      "description": "{{ meta_desc }}",
-      "learningResourceType": "Programming Problem",
-      "educationalLevel": "Beginner to Advanced",
-      "author": {
-        "@type": "Organization",
-        "name": "{{ SITE_NAME }}"
-      },
-      "publisher": {
-        "@type": "Organization",
-        "name": "{{ SITE_NAME }}",
-        "logo": {
-          "@type": "ImageObject",
-          "url": "{{ DMOJ_SCHEME }}://{{ site.domain }}{{ PWA_APP_ICON | default(STATIC_URL ~ 'icons/logo.png') }}"
-        }
-      },
-      "mainEntityOfPage": {
-        "@type": "WebPage",
-        "@id": "{{ DMOJ_SCHEME }}://{{ site.domain }}{{ request.path }}"
-      }
-    }
-    </script>
-    {% elif exam is defined or source is defined %}
-    {% set current_exam = exam if exam is defined else source %}
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": ["Course", "LearningResource"],
-      "name": "{{ current_exam.name }}",
-      "description": "{{ meta_desc }}",
-      "learningResourceType": "Practice Exam",
-      "provider": {
-        "@type": "Organization",
-        "name": "{{ SITE_NAME }}",
-        "sameAs": "{{ DMOJ_SCHEME }}://{{ site.domain }}"
-      },
-      "educationalAlignment": {
-        "@type": "AlignmentObject",
-        "alignmentType": "educationalLevel",
-        "educationalFramework": "Kỳ thi Tốt nghiệp THPT",
-        "targetName": "Luyện thi tốt nghiệp THPT môn Tin học"
-      }
-    }
-    </script>
-    {% endif %}
+    {{ seo_base_jsonld(request, site_config, SITE_NAME, SITE_LONG_NAME, site_config.meta_description if site_config and site_config.meta_description else none) }}
+    {% block jsonld %}{% endblock %}
 
     <!-- Progressive Web App (PWA) -->
-    <meta name="theme-color" content="#ffffff">
-    <link rel="manifest" href="/manifest.json">
     <!-- Favicons-->
     {% if site_config and site_config.favicon %}
     <link rel="apple-touch-icon" href="{{ site_config.favicon.url }}">
@@ -184,9 +144,6 @@
     <meta name="msapplication-TileImage" content="/mstile-144x144.png">
     {# Chrome 39 for Android colour #}
     <meta name="theme-color" content="#FFBB33">
-    {% block og_title %}{% endblock %}
-    <meta property="og:site_name" content="{{ SITE_LONG_NAME }}">
-    <meta property="og:url" content="{{ DMOJ_SCHEME }}://{{ site.domain }}{{ request.get_full_path() }}">
     {% block meta %}{% endblock %}
     {% if not INLINE_FONTAWESOME %}
     <link rel="stylesheet" href="{{ FONTAWESOME_CSS }}">
@@ -207,10 +164,7 @@
     <link rel="stylesheet" href="{{ static('vendor/fontawesome-free/css/all.min.css') }}">
     <link rel="stylesheet" href="{{ static('vendor/fontawesome-free/css/v4-shims.min.css') }}">{% endif %}
     <link rel="stylesheet" type="text/css" href="{{ static('libs/clipboard/tooltip.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ static('libs/select2/select2.css') }}">
     {% endcompress %}
-    <link rel="canonical"
-        href="{{ DMOJ_SCHEME }}://{{ DMOJ_CANONICAL|default(site.domain) }}{{ request.get_full_path() }}">
     {% if request.user.is_impersonate %}
     <style>
         #nav-container {
@@ -232,12 +186,9 @@
     <script src="{{ static('libs/jquery-cookie.js') }}"></script>
     <script src="{{ static('libs/jquery-taphold.js') }}"></script>
     <script src="{{ static('libs/jquery.unveil.js') }}"></script>
-    <script src="{{ static('libs/moment.js') }}"></script>
-    <script src="{{ static('libs/select2/select2.js') }}"></script>
     {% include "extra_js.html" %}
     <script src="{{ static('common.js') }}"></script>
     <script>
-        moment.locale('{{ LANGUAGE_CODE }}');
         set_date_locale('{{ LANGUAGE_CODE }}');
         $(function () {
             $('img.unveil').unveil(200);
@@ -503,8 +454,6 @@
             }
         });
     </script>
-    <script src="{{ static('vendor/sweetalert2.all.min.js') }}"></script>
-
     {% if site_config and site_config.custom_css %}
     <style>
         {{ site_config.custom_css|safe }}
@@ -512,6 +461,12 @@
     {% endif %}
 </head>
 <body{% if perms.judge.test_site %} data-theme="{{ SITE_THEME_NAME }}" {% endif %}>
+    {% block page_heading %}
+    {% set page_h1 = title if (title is defined and title) else (flatpage.title if (flatpage is defined and flatpage) else '') %}
+    {% if '/quiz/' not in request.path and page_h1 %}
+    <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">{{ page_h1 }}</h1>
+    {% endif %}
+    {% endblock %}
     <svg width="0" height="0" style="display: block">
         <defs>
             <clipPath id="rating-clip">

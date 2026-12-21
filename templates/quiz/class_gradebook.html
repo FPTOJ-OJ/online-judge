@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 
+{% block media %}
+    <script src="{{ static('vendor/sweetalert2.all.min.js') }}"></script>
+{% endblock %}
+
 {% block title_content %}
     <title>{{ title }} - {{ SITE_NAME }}</title>
 {% endblock %}

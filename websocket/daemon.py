@@ -416,13 +416,12 @@ class EventDaemon:
         )
 
     async def handle_ws_post(self, request: web.Request) -> web.StreamResponse:
-        heartbeat = (
-            self.config.heartbeat_interval / 1000.0
-            if self.config.heartbeat_interval > 0
-            else None
-        )
+        # Producer clients (Django workers) use a synchronous request/response
+        # protocol and do not read unsolicited frames while idle. Sending
+        # WebSocket heartbeats here causes a PONG timeout every 30 seconds and
+        # forces reconnects; request timeouts on the client side are enough.
         ws = web.WebSocketResponse(
-            heartbeat=heartbeat,
+            heartbeat=None,
             max_msg_size=self.config.max_payload,
             autoping=True,
             compress=False,

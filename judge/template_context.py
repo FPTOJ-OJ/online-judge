@@ -3,6 +3,7 @@ from functools import partial
 from django.conf import settings
 from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.sites.shortcuts import get_current_site
+from django.core.cache import cache
 from django.utils.functional import SimpleLazyObject, new_method_proxy
 
 from judge.utils.caniuse import CanIUse, SUPPORT
@@ -50,16 +51,28 @@ def comet_location(request):
             'EVENT_DAEMON_POLL_LOCATION': poll}
 
 
+def get_navigation_bar():
+    navigation = cache.get('navigation_bar')
+    if navigation is None:
+        navigation = list(NavigationBar.objects.all())
+        cache.set('navigation_bar', navigation, 86400)
+    return navigation
+
+
 def __nav_tab(path):
-    result = list(NavigationBar.objects.extra(where=['%s REGEXP BINARY regex'], params=[path])[:1])
-    return result[0].get_ancestors(include_self=True).values_list('key', flat=True) if result else []
+    navigation = get_navigation_bar()
+    for node in navigation:
+        if node.pattern.search(path):
+            return [ancestor.key for ancestor in navigation
+                    if ancestor.tree_id == node.tree_id and ancestor.lft <= node.lft and ancestor.rght >= node.rght]
+    return []
 
 
 def general_info(request):
     path = request.get_full_path()
     return {
         'nav_tab': FixedSimpleLazyObject(partial(__nav_tab, request.path)),
-        'nav_bar': NavigationBar.objects.all(),
+        'nav_bar': get_navigation_bar(),
         'LOGIN_RETURN_PATH': '' if path.startswith('/accounts/') else path,
         'REGISTRATION_OPEN': settings.REGISTRATION_OPEN,
         'perms': PermWrapper(request.user),

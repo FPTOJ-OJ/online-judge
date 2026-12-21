@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 
+{% block robots %}{{ seo_robots_meta(request, user.is_unlisted) }}{% endblock %}
+
+{% block jsonld %}
+    {{ seo_user_jsonld(request, user) }}
+{% endblock %}
+
 {% block media %}
     {% block user_media %}{% endblock %}
 {% endblock %}
@@ -11,7 +17,7 @@
 {% block body %}
     <div class="user-info-page">
         <div class="user-sidebar">
-            <img src="{{ gravatar(user, 135) }}" class="user-gravatar">
+            <img src="{{ gravatar(user, 135) }}" class="user-gravatar" decoding="async">
             <br>
 
             <div><b>

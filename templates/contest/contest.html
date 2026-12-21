@@ -1,5 +1,9 @@
 {% extends "common-content.html" %}
 
+{% block jsonld %}
+    {{ seo_contest_jsonld(request, contest, meta_description if meta_description is defined else contest.description) }}
+{% endblock %}
+
 {% block title_ruler %}{% endblock %}
 
 {% block title_row %}

@@ -1,6 +1,10 @@
 {% extends "common-content.html" %}
-{% block meta %}
-<meta name="description" content="The {{ SITE_NAME }}'s contest list - past, present, and future.">
+
+{% block jsonld %}
+    {{ seo_contest_list_jsonld(request, current_contests, future_contests, past_contests) }}
+{% endblock %}
+{% block meta_description %}
+<meta name="description" content="Danh sách các kỳ thi lập trình trên {{ SITE_NAME }}: đang diễn ra, sắp tới và đã kết thúc.">
 {% endblock %}
 
 {% block js_media %}

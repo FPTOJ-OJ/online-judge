@@ -57,6 +57,34 @@ class Comment(MPTTModel):
         contest_access = CacheDict(lambda key: contest_cache[key].is_accessible_by(user))
         blog_access = CacheDict(lambda id: blog_cache[id].can_see(user))
 
+        def preload(slice):
+            problem_codes = {comment.page[2:] for comment in slice
+                             if comment.page.startswith(('p:', 's:'))}
+            if problem_codes:
+                problem_cache.update(
+                    Problem.objects.defer('description', 'summary').in_bulk(problem_codes, field_name='code')
+                )
+
+            solution_codes = {comment.page[2:] for comment in slice if comment.page.startswith('s:')}
+            if solution_codes:
+                solutions = Solution.objects.defer('content').select_related('problem') \
+                    .filter(problem__code__in=solution_codes)
+                solution_cache.update({solution.problem.code: solution for solution in solutions})
+
+            contest_keys = {comment.page[2:] for comment in slice if comment.page.startswith('c:')}
+            if contest_keys:
+                contest_cache.update(
+                    Contest.objects.defer('description').in_bulk(contest_keys, field_name='key')
+                )
+
+            blog_ids = {comment.page[2:] for comment in slice
+                        if comment.page.startswith('b:') and comment.page[2:].isdigit()}
+            if blog_ids:
+                blog_cache.update({
+                    str(blog.id): blog for blog in
+                    BlogPost.objects.defer('summary', 'content').filter(id__in=blog_ids)
+                })
+
         if batch is None:
             batch = 2 * n
         output = []
@@ -64,6 +92,7 @@ class Comment(MPTTModel):
             slice = queryset[i * batch:i * batch + batch]
             if not slice:
                 break
+            preload(slice)
             for comment in slice:
                 page_key = comment.page[2:]
                 try:

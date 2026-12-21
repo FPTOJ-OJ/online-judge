@@ -26,7 +26,8 @@ class CustomRegistrationForm(RegistrationForm):
                                                              'numbers, or underscores.')})
     timezone = ChoiceField(label=_('Timezone'), choices=TIMEZONE,
                            widget=Select2Widget(attrs={'style': 'width:100%'}))
-    language = ModelChoiceField(queryset=Language.objects.all(), label=_('Preferred language'), empty_label=None,
+    language = ModelChoiceField(queryset=Language.objects.filter(judges__online=True).distinct(),
+                                label=_('Preferred language'), empty_label=None,
                                 widget=Select2Widget(attrs={'style': 'width:100%'}))
     organizations = SortedMultipleChoiceField(queryset=Organization.objects.filter(is_open=True),
                                               label=_('Organizations'), required=False,

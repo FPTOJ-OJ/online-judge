@@ -2,6 +2,7 @@
 
 {% block js_media %}
     {% block users_js_media %}{% endblock %}
+    <script type="text/javascript" src="{{ static('libs/select2/select2.js') }}"></script>
     <script>
         $(function () {
             $('#search-handle').replaceWith($('<select>').attr({
@@ -46,6 +47,7 @@
 {% endblock %}
 
 {% block media %}
+    <link rel="stylesheet" type="text/css" href="{{ static('libs/select2/select2.css') }}">
     {% block users_media %}{% endblock %}
 {% endblock %}
 

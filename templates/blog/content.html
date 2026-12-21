@@ -1,5 +1,15 @@
 {% extends "base.html" %}
 
+{% block og_type %}article{% endblock %}
+
+{% block extra_meta %}
+    <meta property="article:published_time" content="{{ post.publish_on.isoformat() }}">
+{% endblock %}
+
+{% block jsonld %}
+    {{ seo_blog_jsonld(request, post, meta_description if meta_description is defined else none, og_image if og_image is defined else none) }}
+{% endblock %}
+
 {% block js_media %}
     {% include "comments/media-js.html" %}
 {% endblock %}

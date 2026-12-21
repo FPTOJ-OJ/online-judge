@@ -54,4 +54,6 @@ Disallow: /quiz/exam/*/session
 Disallow: /quiz/exam/*/review
 Disallow: /quiz/session
 Disallow: /quiz/import
-
+Disallow: /quiz/manage/
+Disallow: /quiz/class/
+Sitemap: https://fptoj.com/sitemap.xml

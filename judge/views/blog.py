@@ -34,7 +34,12 @@ class PostList(ListView):
 
     def get_context_data(self, **kwargs):
         context = super(PostList, self).get_context_data(**kwargs)
-        context['title'] = self.title or _('Page %d of Posts') % context['page_obj'].number
+        if self.title:
+            context['title'] = self.title
+        elif context['page_obj'].number == 1:
+            context['title'] = _('Blog')
+        else:
+            context['title'] = _('Page %d of Posts') % context['page_obj'].number
         context['first_page_href'] = reverse('home')
         context['page_prefix'] = reverse('blog_post_list')
         context['comments'] = Comment.most_recent(self.request.user, 10)

@@ -33,6 +33,13 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 30;
 
+    var reconnectTimer = null;
+    var connectionTimeout = null;
+    // True while the page is being navigated away / stored in the bfcache.
+    // In that state the browser will tear down the socket for us; we must not
+    // treat that as a network failure or try to reconnect.
+    var pageInactive = false;
+
     // Ignore duplicate deliveries (e.g. a long-poll response racing a
     // WebSocket replay after a reconnect).
     function deliver(data) {
@@ -48,11 +55,11 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
     }
 
     function init_poll() {
-        if (receiver.is_polling) return;
+        if (receiver.is_polling || pageInactive) return;
         receiver.is_polling = true;
 
         function long_poll() {
-            if (!receiver.is_polling) return;
+            if (!receiver.is_polling || pageInactive) return;
             $.ajax({
                 url: receiver.poller_path,
                 data: {last: receiver.last_msg},
@@ -61,13 +68,13 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
                     if (receiver.is_polling) long_poll();
                 },
                 error: function (jqXHR) {
-                    if (!receiver.is_polling) return;
+                    if (!receiver.is_polling || pageInactive) return;
                     // 504 is the normal long-poll timeout; retry immediately.
                     if (jqXHR.status === 504) {
                         long_poll();
                     } else {
                         setTimeout(function () {
-                            if (receiver.is_polling) long_poll();
+                            if (receiver.is_polling && !pageInactive) long_poll();
                         }, 3000);
                     }
                 },
@@ -77,19 +84,47 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
         long_poll();
     }
 
+    function clearSocketTimers() {
+        if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+        }
+        if (connectionTimeout) {
+            clearTimeout(connectionTimeout);
+            connectionTimeout = null;
+        }
+    }
+
+    function detachSocket(ws) {
+        if (!ws) return;
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onclose = null;
+        ws.onerror = null;
+        if (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN) {
+            try { ws.close(1000, 'pagehide'); } catch (e) {}
+        }
+    }
+
     function scheduleReconnect() {
+        if (pageInactive) return;
         receiver.reconnectAttempts++;
         if (receiver.reconnectAttempts <= receiver.maxReconnectAttempts) {
             var delay = Math.min(1000 * Math.pow(1.4, receiver.reconnectAttempts), 8000);
             // +/- 25% jitter prevents a reconnect stampede after deploy/restart.
             delay = Math.round(delay * (0.75 + Math.random() * 0.5));
-            setTimeout(connectWs, delay);
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(function () {
+                reconnectTimer = null;
+                connectWs();
+            }, delay);
         } else {
             init_poll();
         }
     }
 
     function connectWs() {
+        if (pageInactive) return;
         if (!window.WebSocket) {
             init_poll();
             return;
@@ -97,7 +132,9 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
 
         try {
             var ws = new WebSocket(receiver.websocket_path);
-            var connectionTimeout = setTimeout(function () {
+            receiver.websocket = ws;
+            connectionTimeout = setTimeout(function () {
+                connectionTimeout = null;
                 if (ws.readyState !== WebSocket.OPEN) {
                     try { ws.close(); } catch (e) {}
                     if (receiver.reconnectAttempts >= 3) init_poll();
@@ -105,16 +142,23 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
             }, 5000);
 
             ws.onopen = function () {
-                clearTimeout(connectionTimeout);
-                receiver.websocket = ws;
+                if (receiver.websocket !== ws) return;
+                if (connectionTimeout) {
+                    clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+                }
                 stopPolling();
                 receiver.reconnectAttempts = 0;
+                // Hide any "disconnected" banner left over from before the
+                // reconnect (e.g. after a bfcache restore).
+                if (window.jQuery) window.jQuery('.ws-closed').hide();
 
                 ws.send(JSON.stringify({command: 'start-msg', start: receiver.last_msg}));
                 ws.send(JSON.stringify({command: 'set-filter', filter: receiver.channels}));
             };
 
             ws.onmessage = function (e) {
+                if (receiver.websocket !== ws) return;
                 try {
                     var data = JSON.parse(e.data);
                     if (data && data.status === 'error') {
@@ -127,14 +171,22 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
             };
 
             ws.onclose = function (e) {
-                clearTimeout(connectionTimeout);
-                receiver.websocket = null;
+                if (connectionTimeout) {
+                    clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+                }
+                if (receiver.websocket === ws) receiver.websocket = null;
+                if (pageInactive || receiver.websocket !== null) return;
                 if (receiver.onwsclose) receiver.onwsclose(e);
                 if (e.code !== 1000) scheduleReconnect();
             };
 
             ws.onerror = function () {
-                clearTimeout(connectionTimeout);
+                if (receiver.websocket !== ws) return;
+                if (connectionTimeout) {
+                    clearTimeout(connectionTimeout);
+                    connectionTimeout = null;
+                }
                 try { ws.close(); } catch (err) {}
             };
         } catch (ex) {
@@ -142,9 +194,45 @@ function EventReceiver(websocket, poller, channels, last_msg, onmessage) {
         }
     }
 
+    function suspendForPageHide() {
+        pageInactive = true;
+        clearSocketTimers();
+        stopPolling();
+        var ws = receiver.websocket;
+        receiver.websocket = null;
+        // Detach handlers before closing so the browser's own bfcache teardown
+        // does not fire onwsclose and show a stale "disconnected" warning.
+        detachSocket(ws);
+    }
+
+    function resumeFromPageShow() {
+        pageInactive = false;
+        clearSocketTimers();
+        stopPolling();
+        detachSocket(receiver.websocket);
+        receiver.websocket = null;
+        receiver.reconnectAttempts = 0;
+        // Remove any stale warning if the page was restored from bfcache.
+        if (window.jQuery) window.jQuery('.ws-closed').hide();
+        connectWs();
+    }
+
+    // Pagehide/pageShow handle navigation and browser back-forward cache
+    // (bfcache). Chrome aborts WebSockets when entering bfcache; without this,
+    // returning via Back shows "You were disconnected" even though we can
+    // simply reconnect and replay missed events.
+    window.addEventListener('pagehide', function () {
+        suspendForPageHide();
+    });
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            resumeFromPageShow();
+        }
+    });
+
     // Reconnect immediately when the browser comes back online.
     window.addEventListener('online', function () {
-        if (!receiver.websocket) {
+        if (!pageInactive && !receiver.websocket) {
             receiver.reconnectAttempts = 0;
             connectWs();
         }

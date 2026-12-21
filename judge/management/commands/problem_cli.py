@@ -380,7 +380,8 @@ class Command(BaseCommand):
         p.save()
         p.types.add(ptype)
         from judge.models import Language
-        p.allowed_languages.add(*Language.objects.all())
+        active_langs = Language.objects.filter(judges__online=True).distinct()
+        p.allowed_languages.add(*(active_langs if active_langs.exists() else Language.objects.all()))
 
         if opts.get('author'):
             profile = self._resolve_profile(opts['author'])
@@ -792,7 +793,8 @@ class Command(BaseCommand):
                     p.save()
                     p.types.add(ptype)
                     from judge.models import Language
-                    p.allowed_languages.add(*Language.objects.all())
+                    active_langs = Language.objects.filter(judges__online=True).distinct()
+                    p.allowed_languages.add(*(active_langs if active_langs.exists() else Language.objects.all()))
                     result['messages'].append(f'Problem "{code}" created.')
 
                     if author_profile:
