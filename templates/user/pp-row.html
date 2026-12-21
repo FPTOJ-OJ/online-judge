@@ -1,7 +1,7 @@
 <div class="sub-result {{ breakdown.sub_result_class }}">
     <div class="score">{{ breakdown.sub_points|floatformat(0) }} / {{ breakdown.sub_total|floatformat(0) }}</div>
     <div class="state">
-        <span title="{{ breakdown.sub_long_status }}" class="status">{{ breakdown.sub_short_status }}</span>
+        <span title="{{ breakdown.sub_long_status }}{% if breakdown.sub_status_description %} — {{ breakdown.sub_status_description }}{% endif %}" class="status">{{ breakdown.sub_short_status }}</span>
         |
         <span class="language">{{ breakdown.sub_lang }}</span>
     </div>

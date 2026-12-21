@@ -63,6 +63,23 @@ class Submission(models.Model):
         'D': _('Completed'),
         'AB': _('Aborted'),
     }
+    USER_DISPLAY_DESCRIPTIONS = {
+        'AC': _('Chương trình chạy đúng với toàn bộ test của đề bài.'),
+        'WA': _('Chương trình chạy xong nhưng kết quả không khớp với đáp án chuẩn. Hãy kiểm tra định dạng output, khoảng trắng và các trường hợp biên.'),
+        'SC': _('Test case không được chạy tiếp do bài đã bị dừng sớm hoặc bị rút gọn.'),
+        'TLE': _('Chương trình chạy quá thời gian quy định. Hãy tối ưu thuật toán hoặc kiểm tra vòng lặp vô hạn.'),
+        'MLE': _('Chương trình sử dụng quá giới hạn bộ nhớ cho phép.'),
+        'OLE': _('Chương trình in ra quá nhiều dữ liệu, vượt giới hạn output.'),
+        'IR': _('Chương trình trả về mã thoát khác 0 hoặc kết thúc không bình thường. Lỗi này thường gặp khi chọn sai ngôn ngữ lập trình, hoặc chương trình Python/Java bị lỗi chưa được bắt (uncaught exception). Hãy kiểm tra lại ngôn ngữ đã chọn và lỗi chương trình.'),
+        'RTE': _('Chương trình bị lỗi khi chạy: truy cập bộ nhớ không hợp lệ, chia cho 0, tràn mảng, đệ quy quá sâu, v.v.'),
+        'CE': _('Chương trình không biên dịch được. Xem chi tiết lỗi biên dịch bên dưới.'),
+        'IE': _('Lỗi hệ thống chấm bài, không phải lỗi code của bạn. Hãy thử nộp lại hoặc liên hệ quản trị viên.'),
+        'AB': _('Bài nộp đã bị hủy hoặc dừng chấm.'),
+        'QU': _('Bài nộp đang chờ một máy chấm phù hợp để xử lý.'),
+        'P': _('Bài nộp đang được xử lý.'),
+        'G': _('Bài nộp đang được chấm.'),
+        'D': _('Bài nộp đã chấm xong.'),
+    }
 
     user = models.ForeignKey(Profile, verbose_name=_('user'), on_delete=models.CASCADE, db_index=False)
     problem = models.ForeignKey(Problem, verbose_name=_('problem'), on_delete=models.CASCADE, db_index=False)
@@ -115,6 +132,10 @@ class Submission(models.Model):
     @property
     def long_status(self):
         return Submission.USER_DISPLAY_CODES.get(self.short_status, '')
+
+    @property
+    def status_description(self):
+        return Submission.USER_DISPLAY_DESCRIPTIONS.get(self.short_status, '')
 
     @cached_property
     def is_locked(self):
@@ -291,6 +312,10 @@ class SubmissionTestCase(models.Model):
     @property
     def long_status(self):
         return Submission.USER_DISPLAY_CODES.get(self.status, '')
+
+    @property
+    def status_description(self):
+        return Submission.USER_DISPLAY_DESCRIPTIONS.get(self.status, '')
 
     @property
     def result_class(self):

@@ -7,6 +7,12 @@
         {{ _('An internal error occurred while grading.') }}
     {% endif %}
 </h3>
+<div class="alert alert-warning" style="margin-top: 10px;">
+    <strong><i class="fa fa-info-circle"></i> IE — {{ submission.long_status }}</strong><br>
+    {{ submission.status_description }}
+    <br>
+    <small>Xem thêm tại <a href="/about/faq/">Câu hỏi thường gặp (FAQ)</a>.</small>
+</div>
 
 {% if submission.error and request.user.is_authenticated %}
     {% if request.profile.id in submission.problem.editor_ids or perms.judge.edit_all_problem %}

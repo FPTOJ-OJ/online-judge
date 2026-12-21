@@ -20,6 +20,14 @@
     {% endif %}
 {% else %}
     {% if submission.status != 'IE' %}
+        {% if submission.is_graded and submission.result and submission.result != 'AC' %}
+            <div class="alert {% if submission.result in ('IE', 'CE', 'IR', 'RTE') %}alert-danger{% elif submission.result in ('WA', 'TLE', 'MLE', 'OLE', 'AB') %}alert-warning{% else %}alert-info{% endif %}" style="margin-bottom: 15px;">
+                <strong><i class="fa fa-info-circle"></i> {{ submission.result }} — {{ submission.long_status }}</strong><br>
+                {{ submission.status_description }}
+                <br>
+                <small>Xem thêm giải thích các mã kết quả tại <a href="/about/faq/">Câu hỏi thường gặp (FAQ)</a>.</small>
+            </div>
+        {% endif %}
         {% if submission.status == 'QU' %}
             <h4>{{ _('We are waiting for a suitable judge to process your submission...') }}</h4>
         {% elif submission.status == 'P' %}
@@ -84,7 +92,7 @@
                     </td>
     
                     <td>
-                        <span title="{{ case.long_status }}" class="case-{{ case.result_class }}">
+                        <span title="{{ case.long_status }}{% if case.status_description %} — {{ case.status_description }}{% endif %}" class="case-{{ case.result_class }}">
                             {%- if case.status == 'SC' %}&mdash;{% else %}{{ case.status }}{% endif -%}
                         </span>
                         {%- if case.feedback %}&nbsp;({{ case.feedback }}){% endif -%}

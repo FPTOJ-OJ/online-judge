@@ -74,7 +74,7 @@
             <tr>
                 <td><a href="{{ url('submission_source', sub.id) }}">{{ sub.id }}</a></td>
                 <td>{{ link_user(sub.user) }}</td>
-                <td><span class="case-{{ sub.result }}">{{ sub.result }}</span></td>
+                <td><span title="{{ sub.long_status }}{% if sub.status_description %} — {{ sub.status_description }}{% endif %}" class="case-{{ sub.result }}">{{ sub.result }}</span></td>
                 <td>{{ sub.language.name }}</td>
                 <td><span class="time">{{ relative_time(sub.date) }}</span></td>
                 {% for case in sub.test_cases.all() %}
@@ -82,7 +82,7 @@
                         {% if case.status == 'SC' %}
                             <span class="case-SC">---</span>
                         {% else %}
-                            <a href="javascript:void(0);" class="sub-case-status case-{{ case.status }}">
+                            <a href="javascript:void(0);" title="{{ case.long_status }}{% if case.status_description %} — {{ case.status_description }}{% endif %}" class="sub-case-status case-{{ case.status }}">
                                 {% if case.status == 'AC' %}
                                     {{ case.time|floatformat(2) }}
                                 {% else %}

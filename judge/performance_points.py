@@ -10,7 +10,7 @@ PP_WEIGHT_TABLE = [pow(settings.DMOJ_PP_STEP, i) for i in range(settings.DMOJ_PP
 
 PPBreakdown = namedtuple('PPBreakdown', 'points weight scaled_points problem_name problem_code '
                                         'sub_id sub_date sub_points sub_total sub_result_class '
-                                        'sub_short_status sub_long_status sub_lang')
+                                        'sub_short_status sub_long_status sub_status_description sub_lang')
 
 
 def get_pp_breakdown(user, start=0, end=settings.DMOJ_PP_ENTRIES):
@@ -62,6 +62,7 @@ def get_pp_breakdown(user, start=0, end=settings.DMOJ_PP_ENTRIES):
         lang_short_display_name = lang_short_name or lang_key
         result_class = Submission.result_class_from_code(result, case_points, case_total)
         long_status = Submission.USER_DISPLAY_CODES.get(result, '')
+        status_description = Submission.USER_DISPLAY_DESCRIPTIONS.get(result, '')
 
         breakdown.append(PPBreakdown(
             points=points,
@@ -75,6 +76,7 @@ def get_pp_breakdown(user, start=0, end=settings.DMOJ_PP_ENTRIES):
             sub_total=case_total,
             sub_short_status=result,
             sub_long_status=long_status,
+            sub_status_description=status_description,
             sub_result_class=result_class,
             sub_lang=lang_short_display_name,
         ))
